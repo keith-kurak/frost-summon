@@ -257,6 +257,26 @@ def girth(ob, y, band=0.012, limit=0.3):
     return float(np.abs(s[:, 0]).max()), float(s[:, 2].min()), float(s[:, 2].max())
 
 
+def stays(ob, movers, home, keep=0.2):
+    """Cloth does not stretch with a limb: each vertex keeps only `keep` of its
+    weight on the `movers` bones, and the rest goes to `home`. `keep` may be a
+    function of the vertex's position. Do it to the skin before a garment is cut
+    from it, so the two move alike and the skin does not come through."""
+    part = keep if callable(keep) else (lambda p: keep)
+    groups = {g.name: g for g in ob.vertex_groups}
+    to = groups.get(home) or ob.vertex_groups.new(name=home)
+    for v in ob.data.vertices:
+        moved, keep = 0.0, None
+        for e in list(v.groups):
+            n = ob.vertex_groups[e.group].name
+            if n in movers:
+                keep = part(G(v.co)) if keep is None else keep
+                moved += e.weight * (1 - keep)
+                ob.vertex_groups[e.group].add([v.index], e.weight * keep, 'REPLACE')
+        if moved > 0:
+            to.add([v.index], moved, 'ADD')
+
+
 def skin_patch(ob, centre, rx, ry, lift=0.0012, rings=5, seg=16):
     """A thin patch that lies on `ob`'s front surface: an ellipse round `centre` (x, y)."""
     def on(x, y):

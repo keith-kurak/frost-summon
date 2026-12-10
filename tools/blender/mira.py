@@ -17,7 +17,8 @@ HEAD = np.array((0.0, 1.571, 0.0))
 HW, HH, HD = 0.193, 0.228, 0.205
 # The painted nose and mouth were placed for a head 0.25 high; they move with its size.
 FACE = HH / 0.25
-SH = (0.14, 1.358, 0.0)
+# The shoulder joints are the body's own sockets (see donor_body).
+SH = (0.133, 1.362, 0.04)
 UPPER, FORE = 0.28, 0.26
 SPAN = 0.34
 
@@ -53,15 +54,17 @@ v, S, T = at.grid("lid"); v[...] = hexc(SKIN); blend(v, hexc("#c79a82"), np.clip
 paint_hair(at, "hair", "#3a2416", "#6a4428", "#1c0f0a", seed=3)
 # The tunic, front and back. X and Y are metres on the body.
 FX0, FX1, FY0, FY1 = -0.25, 0.25, 0.86, 1.5
-def tunic(X, Y, front):
+def tunic(X, Y, front, sides=True):
     """How far inside the tunic a point of the body is, in metres. The front has a
     V neck, the back a shallow one, and the armholes leave the shoulders bare."""
     if front:
         neck = np.minimum(Y - (1.285 + 1.25 * np.abs(X)), 0.1 - np.abs(X))
     else:
         neck = np.minimum(Y - 1.395 - 0.3 * np.abs(X), 0.075 - np.abs(X))
-    hole = sd_ellipse(np.abs(X), Y, 0.235, 1.4, 0.1, 0.13)
-    return np.minimum(np.minimum(-neck, hole), 0.24 - np.abs(X))
+    hole = sd_ellipse(np.abs(X), Y, 0.19, 1.4, 0.095, 0.13)
+    # It ends at her sides: no cloth on the underside of the arms.
+    edge = np.minimum(-neck, hole)
+    return np.minimum(edge, 0.128 - np.abs(X)) if sides else edge
 for name in ("front", "back"):
     v, S, T = at.grid(name)
     X, Y = FX0 + (FX1 - FX0) * S, FY0 + (FY1 - FY0) * T
@@ -78,7 +81,7 @@ for name in ("front", "back"):
         blend(v, hexc("#b9b2ac"), soft(d - 0.002, 0.003) * 0.7)
         blend(v, hexc("#dcd6cf"), soft(d - 0.012, 0.012) * 0.4)
     # A red edge to the neck and the armholes, with a fine gold line inside it.
-    cloth = tunic(X, Y, name == "front")
+    cloth = tunic(X, Y, name == "front", sides=False)
     blend(v, hexc("#c8324a"), soft(cloth - 0.013, 0.003))
     blend(v, hexc("#e0a020"), soft(np.abs(cloth - 0.016) - 0.0012, 0.0015))
 # The skirt: indigo pleats with a pale hem band of diamonds.
@@ -168,10 +171,12 @@ def body_shape(co):
 body = donor_body("body",
     heights={"Hips": (0.93, 1.03), "Spine": (1.03, 1.12), "Spine2": (1.12, 1.26), "Spine3": (1.26, 1.41), "Neck": (1.41, 1.44), "Neck2": (1.44, 1.5), "Head": (1.5, 1.68)},
     limbs={"upper_arm": {"L": bone_ends("sh-l"), "R": bone_ends("sh-r")}, "forearm": {"L": bone_ends("el-l"), "R": bone_ends("el-r")}},
-    groups={"Hips": "hips", "Spine": ("hips", "chest", 1.07, 1.17), "Spine2": "chest", "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
+    groups={"Hips": "hips", "Spine": ("hips", "chest", 1.07, 1.17), "Spine2": "chest", "Spine3": "chest", "breast": "chest", "shoulder": [("chest", 0.7), ("sh-{}", 0.3)], "Neck": "neck", "Neck2": "neck", "Head": "head",
             "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "hips", "shin": "hips", "foot": "hips", "toe": "hips"},
     wide=0.9, arm=0.85, cut=("Head", "hand", "thigh", "shin", "foot", "toe"), shape=body_shape)
 uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
+# Under the tunic, and a little way out from its edge, the skin stays with the chest when an arm moves.
+stays(body, ("sh-l", "sh-r", "el-l", "el-r"), "chest", lambda p: float(np.clip(0.2 - 0.8 * tunic(p[0], p[1], p[2] < 0) / 0.05, 0.2, 1.0)))
 # The tunic is cut from the skin, so it fits the body and bends with it.
 shirt = shell("tunic", body, lambda p, n: min(tunic(p[0], p[1], n[2] < 0), p[1] - 1.0), lift=0.005)
 uv_by(shirt, lambda c, n, p, st: at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0)))
@@ -287,5 +292,9 @@ if len(args) > 1:
     preview(f"{d}/mira-torso.png", (0.0, 1.3, -1.25), (0, 1.25, 0))
     preview(f"{d}/mira-torso-side.png", (-1.0, 1.35, -0.75), (0, 1.25, 0))
     preview(f"{d}/mira-torso-back.png", (0.7, 1.4, 1.1), (0, 1.25, 0))
+    for tag, deg in (("t", 45), ("high", 90)):
+        pose(arm, turns={"sh-l": ((0, 0, 1), -deg), "sh-r": ((0, 0, 1), deg)}, scales=hide)
+        preview(f"{d}/mira-{tag}-front.png", (0, 1.32, -1.7), (0, 1.28, 0))
+        preview(f"{d}/mira-{tag}-back.png", (0.25, 1.42, 1.7), (0, 1.28, 0))
     pose(arm, turns={"sh-l": ((0, 0, 1), 40), "sh-r": ((1, 0, 0), 60)}, scales=hide)
     preview(f"{d}/mira-pose.png", (-1.2, 1.3, -2.6), (0, 1.1, 0))

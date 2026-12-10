@@ -76,7 +76,7 @@ def donor_body(name, heights, limbs, groups, wide=1.0, deep=1.0, forward=0.0, ar
     limbs: donor limb bone (upper_arm, forearm, thigh, shin) -> {"L": (head, tail), "R": ...},
            where L is our left (x < 0).
     groups: donor bone (without .L/.R) -> our bone, or (below, above, y0, y1) to split
-            it by height; `{}` in a name becomes l or r.
+            it by height, or [(bone, part), ...] to share it; `{}` in a name becomes l or r.
     wide, deep: the torso's scale across and front to back; arm, leg: limb thickness.
     shape(co) may move the fitted cage's vertices before it is subdivided.
     thin: if given, the subdivided skin is thinned to about this many triangles;
@@ -88,6 +88,15 @@ def donor_body(name, heights, limbs, groups, wide=1.0, deep=1.0, forward=0.0, ar
     for n in TORSO:
         (h, t), (y0, y1) = bones[n], heights[n]
         xf[n] = (np.diag((wide, (y1 - y0) / (t[1] - h[1]), deep)), np.array((0.0, h[1], zc)), np.array((0.0, y0, 0.0)))
+    # An arm belongs in its socket on the torso: a shoulder joint that is put
+    # elsewhere slides the arm over the body and leaves a hollow beside it.
+    for n in ("upper_arm.L", "upper_arm.R"):
+        if "upper_arm" in limbs:
+            m, h, t = xf["Spine3"]
+            socket = t + (bones[n][0] - h) @ m.T
+            given = np.array(limbs["upper_arm"][n[-1]][0], float)
+            if np.linalg.norm(socket - given) > 0.012:
+                print(f"WARNING {name}: {n} starts at {np.round(given, 3)}, its socket is at {np.round(socket, 3)}")
     turns = {}
     for stem, sides in limbs.items():
         thick = arm if "arm" in stem else leg
@@ -129,7 +138,12 @@ def donor_body(name, heights, limbs, groups, wide=1.0, deep=1.0, forward=0.0, ar
         stem, _, s = n.partition(".")
         side = {"L": "l", "R": "r"}.get(s[:1], "")
         g = groups[stem]
-        if isinstance(g, tuple):
+        if isinstance(g, list):
+            # Shared: [(bone, part), ...].
+            for bone, part in g:
+                bone = bone.format(side)
+                ours[bone] = ours.get(bone, 0) + a * part
+        elif isinstance(g, tuple):
             below, above, y0, y1 = g
             k = np.clip((out[:, 1] - y0) / (y1 - y0), 0, 1)
             k = k * k * (3 - 2 * k)

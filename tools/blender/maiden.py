@@ -13,7 +13,8 @@ reset()
 
 HEAD = np.array((0.0, 1.75, 0.0))
 HW, HH, HD = 0.19, 0.265, 0.22
-SH = (0.152, 1.492, 0.0)
+# The shoulder joints are the body's own sockets (see donor_body).
+SH = (0.136, 1.493, 0.04)
 UPPER, FORE = 0.31, 0.28
 SPAN = 0.34
 LOCKS = 7
@@ -77,9 +78,9 @@ def dress(X, Y, front):
     top = 1.475 - (0.03 * np.exp(-(X / 0.03) ** 2) if front else 0.0)
     body = np.minimum(top - Y, Y - 0.86)
     # The straps run straight up and over the shoulders.
-    strap = np.minimum(0.02 - np.abs(np.abs(X) - 0.1), Y - 1.3)
+    strap = np.minimum(0.026 - np.abs(np.abs(X) - 0.088), Y - 1.3)
     # The top edge drops toward the armpit, so the cloth stays off the arm.
-    side = 0.135 + 0.065 * np.clip((1.475 - Y) / 0.13, 0, 1) ** 0.6 - np.abs(X)
+    side = 0.112 + 0.06 * np.clip((1.475 - Y) / 0.13, 0, 1) ** 0.6 - np.abs(X)
     return np.maximum(np.minimum(body, side), strap)
 def belt(X, Y, front):
     return 0.022 - np.abs(Y - 1.165 + (0.02 * np.exp(-(X / 0.08) ** 2) if front else 0.0))
@@ -248,12 +249,14 @@ body = donor_body("body",
     heights={"Hips": (0.92, 1.05), "Spine": (1.05, 1.18), "Spine2": (1.18, 1.35), "Spine3": (1.35, 1.56), "Neck": (1.56, 1.6), "Neck2": (1.6, 1.66), "Head": (1.66, 1.84)},
     limbs={"upper_arm": {"L": bone_ends("sh-l"), "R": bone_ends("sh-r")}, "forearm": {"L": bone_ends("el-l"), "R": bone_ends("el-r")},
            "thigh": {"L": bone_ends("leg-l"), "R": bone_ends("leg-r")}, "shin": {"L": bone_ends("knee-l"), "R": bone_ends("knee-r")}},
-    groups={"Hips": "hips", "Spine": "spine", "Spine2": ("spine", "chest", 1.26, 1.34), "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
+    groups={"Hips": "hips", "Spine": "spine", "Spine2": ("spine", "chest", 1.26, 1.34), "Spine3": "chest", "breast": "chest", "shoulder": [("chest", 0.7), ("sh-{}", 0.3)], "Neck": "neck", "Neck2": "neck", "Head": "head",
             "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "leg-{}", "shin": "knee-{}", "foot": "knee-{}", "toe": "knee-{}"},
     wide=0.92, deep=1.0, arm=0.82, leg=0.95, shape=body_shape, thin=2800, where=lambda p: p[1] < 0.95)
 uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
 def cloth_uv(c, n, p, st):
     return at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0))
+# Under the bodice, and a little way out from its edge, the skin stays with the chest when an arm moves.
+stays(body, ("sh-l", "sh-r", "el-l", "el-r"), "chest", lambda p: float(np.clip(0.2 - 0.8 * dress(p[0], p[1], p[2] < 0) / 0.05, 0.2, 1.0)))
 # The bodice and the belt are cut from the skin, so they fit it and bend with it.
 bodice = shell("bodice", body, lambda p, n: min(dress(p[0], p[1], n[2] < 0), p[1] - 1.13), lift=0.004)
 band = shell("belt", body, lambda p, n: min(belt(p[0], p[1], n[2] < 0), 0.25 - abs(p[0])), lift=0.009)
@@ -368,6 +371,10 @@ if len(args) > 1:
     preview(f"{d}/maiden-side.png", (-0.7, 1.78, -0.25), (0, 1.74, 0))
     pose(arm, turns={"hand-l": ((1, 0, 0), -80), "f-middle": ((1, 0, 0), 40), "f-middle-2": ((1, 0, 0), 45), "f-middle-3": ((1, 0, 0), 25), "f-rest": ((1, 0, 0), 50), "f-rest-2": ((1, 0, 0), 50)}, scales=hide)
     preview(f"{d}/maiden-hand.png", (-0.95, 1.05, -0.4), (-0.69, 1.01, 0))
+    for tag, deg in (("t", 45), ("high", 90)):
+        pose(arm, turns={"sh-l": ((0, 0, 1), -deg), "sh-r": ((0, 0, 1), deg)}, scales=hide)
+        preview(f"{d}/maiden-{tag}-front.png", (0, 1.45, -1.7), (0, 1.42, 0))
+        preview(f"{d}/maiden-{tag}-back.png", (0.25, 1.55, 1.7), (0, 1.42, 0))
     pose(arm, turns={"sh-l": ((0, 0, 1), 45), "sh-r": ((0, 0, 1), -45), "head": ((0, 1, 0), 30)})
     preview(f"{d}/maiden-pose.png", (-1.4, 1.4, -3.0), (0, 1.0, 0))
     pose(arm, turns={"sh-l": ((0, 0, 1), 30), "sh-r": ((0, 0, 1), -30)}, scales=hide)

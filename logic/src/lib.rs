@@ -970,7 +970,10 @@ fn past(t: f32, at: f32) -> f32 {
 }
 
 /// Degrees the hand rolls about its fingers so its palm is up under her lips.
-const PALM_ROLL: f32 = -90.0;
+/// Degrees the bent arm swings about the line from shoulder to hand.
+const ELBOW_OUT: f32 = 35.0;
+
+const PALM_ROLL: f32 = -55.0;
 
 /// How far her eyes are shut by a blink at `time`, 0 to 1: one every few seconds.
 fn blink(time: f32) -> f32 {
@@ -1272,7 +1275,10 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
             let lips = neck + tip * (v(0.0, 1.678, -0.125) - neck);
             let upper = (p.place("el-l") - top).length();
             let fore = (p.place("hand-l") - p.place("el-l")).length();
-            let (a, b, _) = rig::reach(top, lips + tip * v(-0.04, -0.135, -0.055), upper, fore);
+            let palm = lips + tip * v(-0.04, -0.135, -0.085);
+            let (a, b, _) = rig::reach(top, palm, upper, fore);
+            // The elbow swings out to her side, so the forearm stays clear of her chest.
+            let a = Quat::from_axis_angle((palm - top).normalize_or(Vec3::Y), ELBOW_OUT.to_radians()) * a;
             let arm = a * b;
             let along = v(0.2, -0.04, -0.98).normalize();
             let bent = arm.inverse() * Quat::from_rotation_arc(arm * -Vec3::Y, along) * arm * ry(PALM_ROLL);

@@ -17,7 +17,7 @@ HEAD = np.array((0.0, 1.571, 0.0))
 HW, HH, HD = 0.193, 0.228, 0.205
 # The painted nose and mouth were placed for a head 0.25 high; they move with its size.
 FACE = HH / 0.25
-SH = (0.185, 1.365, 0.0)
+SH = (0.158, 1.365, 0.0)
 UPPER, FORE = 0.28, 0.26
 SPAN = 0.34
 
@@ -170,7 +170,7 @@ body = donor_body("body",
     limbs={"upper_arm": {"L": bone_ends("sh-l"), "R": bone_ends("sh-r")}, "forearm": {"L": bone_ends("el-l"), "R": bone_ends("el-r")}},
     groups={"Hips": "hips", "Spine": ("hips", "chest", 1.07, 1.17), "Spine2": "chest", "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
             "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "hips", "shin": "hips", "foot": "hips", "toe": "hips"},
-    wide=1.15, arm=0.95, cut=("Head", "hand", "thigh", "shin", "foot", "toe"), shape=body_shape)
+    wide=1.0, arm=0.95, cut=("Head", "hand", "thigh", "shin", "foot", "toe"), shape=body_shape)
 uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
 # The tunic is cut from the skin, so it fits the body and bends with it.
 shirt = shell("tunic", body, lambda p, n: min(tunic(p[0], p[1], n[2] < 0), p[1] - 1.0), lift=0.005)

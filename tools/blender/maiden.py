@@ -13,7 +13,7 @@ reset()
 
 HEAD = np.array((0.0, 1.75, 0.0))
 HW, HH, HD = 0.19, 0.265, 0.22
-SH = (0.2, 1.5, 0.0)
+SH = (0.172, 1.5, 0.0)
 UPPER, FORE = 0.31, 0.28
 SPAN = 0.34
 LOCKS = 7
@@ -250,7 +250,7 @@ body = donor_body("body",
            "thigh": {"L": bone_ends("leg-l"), "R": bone_ends("leg-r")}, "shin": {"L": bone_ends("knee-l"), "R": bone_ends("knee-r")}},
     groups={"Hips": "hips", "Spine": "spine", "Spine2": ("spine", "chest", 1.26, 1.34), "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
             "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "leg-{}", "shin": "knee-{}", "foot": "knee-{}", "toe": "knee-{}"},
-    wide=1.15, deep=1.0, arm=0.9, leg=0.95, shape=body_shape, thin=2800, where=lambda p: p[1] < 0.95)
+    wide=1.0, deep=1.0, arm=0.9, leg=0.95, shape=body_shape, thin=2800, where=lambda p: p[1] < 0.95)
 uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
 def cloth_uv(c, n, p, st):
     return at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0))

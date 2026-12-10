@@ -13,7 +13,7 @@ reset()
 
 HEAD = np.array((0.0, 1.75, 0.0))
 HW, HH, HD = 0.19, 0.265, 0.22
-SH = (0.172, 1.5, 0.0)
+SH = (0.152, 1.492, 0.0)
 UPPER, FORE = 0.31, 0.28
 SPAN = 0.34
 LOCKS = 7
@@ -240,7 +240,7 @@ def body_shape(co):
     k = np.clip((1.2 - y) / 0.12, 0, 1)
     k = k * k * (3 - 2 * k) * (np.abs(x) < 0.3)  # not the arms, which reach down past the waist
     front = np.where((z < -0.085) & (y > 1.28) & (y < 1.54), -0.085 + (z + 0.085) * 0.6, z)
-    return np.stack([x * (1 - 0.2 * k), y, front * (1 - 0.3 * k)], axis=1)
+    return np.stack([x * (1 - 0.1 * k), y, front * (1 - 0.3 * k)], axis=1)
 def bone_ends(n):
     b = rig.get(n)
     return (b[1], b[2])
@@ -250,7 +250,7 @@ body = donor_body("body",
            "thigh": {"L": bone_ends("leg-l"), "R": bone_ends("leg-r")}, "shin": {"L": bone_ends("knee-l"), "R": bone_ends("knee-r")}},
     groups={"Hips": "hips", "Spine": "spine", "Spine2": ("spine", "chest", 1.26, 1.34), "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
             "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "leg-{}", "shin": "knee-{}", "foot": "knee-{}", "toe": "knee-{}"},
-    wide=1.0, deep=1.0, arm=0.9, leg=0.95, shape=body_shape, thin=2800, where=lambda p: p[1] < 0.95)
+    wide=0.92, deep=1.0, arm=0.82, leg=0.95, shape=body_shape, thin=2800, where=lambda p: p[1] < 0.95)
 uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
 def cloth_uv(c, n, p, st):
     return at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0))

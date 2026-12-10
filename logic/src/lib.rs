@@ -91,6 +91,13 @@ pub struct Mirror {
     pub spread: f32,
     /// A white flash over everything, 0 to 1.
     pub flash: f32,
+    /// The bright mist of the descent, 0 to 1: what stands `haze_depth` metres
+    /// from the camera shows in it as a blue silhouette. `haze_at` is the light
+    /// behind it, in screen heights from the middle (right and up).
+    pub haze: f32,
+    pub haze_at: [f32; 2],
+    pub haze_depth: f32,
+    pub time: f32,
 }
 
 #[derive(Default, Data)]
@@ -119,7 +126,7 @@ const BEAST: Vec3 = Vec3::new(-6.0, 0.0, 0.0);
 /// The battle camera: behind the fighters' right shoulders, the beast beyond.
 const CAM_EYE: Vec3 = Vec3::new(15.0, 2.3, 6.6);
 const CAM_AIM: Vec3 = Vec3::new(-1.0, 1.9, -0.9);
-const CALLER_HEAD: f32 = 1.56;
+const CALLER_HEAD: f32 = 1.571;
 /// The spirit stands taller than the people.
 /// A long lens, so the beast stays large behind the fighters.
 const CAM_FOV: f32 = 30.0;
@@ -309,6 +316,8 @@ struct Look {
     /// Seconds since the snap, or none.
     snap_ring: Option<f32>,
     mirror: Mirror,
+    /// The light behind the figure in the haze, in the world.
+    haze_light: Vec3,
     damage: bool,
     /// The beast's death, 0 to 1: it rolls over, then it goes.
     beast_dead: f32,
@@ -373,6 +382,7 @@ impl Look {
             beast_tilt: 0.0,
             snap_ring: None,
             mirror: Mirror::default(),
+            haze_light: SPOT,
             damage: false,
             beast_dead: 0.0,
             party: !spirit,
@@ -465,7 +475,8 @@ fn summon(t: f32, time: f32) -> Look {
     l.spirit_lean = 12.0 * (1.0 - k(t, 15.6, 16.6));
     // The skirt billows on the way down and settles when she lands.
     l.skirt = 0.55 * (1.0 - k(t, 15.8, 17.2));
-    l.worn_cloak = t < 23.2;
+    // In the mist she is bare of it, so the light shows her whole figure.
+    l.worn_cloak = (16.0..23.2).contains(&t);
     l.eyes_open = t >= 20.2;
     l.crest = mix(0.15, 0.6, k(t, 22.0, 22.6));
     let toss = k(t, 23.2, 23.6) * (1.0 - k(t, 24.0, 25.0));
@@ -482,7 +493,13 @@ fn summon(t: f32, time: f32) -> Look {
         l.shards = Some((SPOT + v(0.0, 1.6, 0.0), t - 22.0, 1.0));
     }
     l.mirror.flash = (1.0 - seg(t, 8.3, 8.8)) * if t >= 8.3 { 0.5 } else { 0.0 }
-        + (1.0 - seg(t, 22.0, 22.5)) * if t >= 22.0 { 1.0 } else { 0.0 };
+        + (1.0 - seg(t, 22.0, 22.5)) * if t >= 22.0 { 1.0 } else { 0.0 }
+        + k(t, 15.7, 16.0) * (1.0 - seg(t, 16.0, 16.5));
+
+    // She comes down through a bright mist, a silhouette against its light.
+    // It ends in a flash, at the cut to the ice.
+    l.mirror.haze = if t < 16.0 { k(t, 10.5, 11.3) } else { 0.0 };
+    l.haze_light = l.spirit_at + v(0.0, 1.9, 0.0);
 
     let spirit_head = l.spirit_at + v(0.0, SPIRIT_HEAD, 0.0);
     if t < 1.5 {
@@ -967,9 +984,21 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         }
     }
     {
+        let mut mirror = l.mirror;
+        if mirror.haze > 0.0 {
+            // Where the light and the figure are for this camera.
+            let f = (l.aim - l.eye).normalize();
+            let r = f.cross(Vec3::Y).normalize();
+            let u = r.cross(f);
+            let d = l.haze_light - l.eye;
+            let z = d.dot(f).max(0.01) * math::tan(deg(l.fov / 2.0));
+            mirror.haze_at = [d.dot(r) / z, d.dot(u) / z];
+            mirror.haze_depth = (l.spirit_at + v(0.0, 1.0, 0.0) - l.eye).dot(f);
+            mirror.time = time;
+        }
         let mut m = s.w.resource_mut::<Mirror>();
-        if *m != l.mirror {
-            *m = l.mirror;
+        if *m != mirror {
+            *m = mirror;
         }
     }
 

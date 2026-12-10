@@ -11,8 +11,10 @@ from face import sculpted_head, eyeball, lid_patch
 args = sys.argv[sys.argv.index("--") + 1:]
 reset()
 
-HEAD = np.array((0.0, 1.56, 0.0))
-HW, HH, HD = 0.212, 0.25, 0.225
+# Her proportions: the head is 0.135 of her height (7.4 heads tall) and the
+# waist is at 0.66 of it, as on a PS3-era heroine.
+HEAD = np.array((0.0, 1.571, 0.0))
+HW, HH, HD = 0.193, 0.228, 0.205
 SH = (0.185, 1.365, 0.0)
 UPPER, FORE = 0.28, 0.26
 SPAN = 0.34
@@ -63,14 +65,14 @@ for name in ("front", "back"):
     X, Y = FX0 + (FX1 - FX0) * S, FY0 + (FY1 - FY0) * T
     v[...] = hexc("#f4f1e8")
     blend(v, hexc("#cfc8c0"), np.clip((np.abs(X) - 0.09) / 0.1, 0, 1) * 0.6)
-    blend(v, hexc("#d8d2cc"), soft(np.abs(Y - 1.16) - 0.04, 0.08) * 0.25)
+    blend(v, hexc("#d8d2cc"), soft(np.abs(Y - 1.21) - 0.04, 0.08) * 0.25)
     # Folds that fan up from the sash.
     for k in range(-4, 5):
-        d, _ = sd_segment(X, Y, k * 0.028, 1.1, k * 0.04, 1.26)
+        d, _ = sd_segment(X, Y, k * 0.028, 1.17, k * 0.04, 1.3)
         blend(v, hexc("#cbc4bd"), soft(d - 0.003, 0.009) * 0.3)
     if name == "front":
         # The wrap: the left side lies over the right.
-        d, _ = sd_segment(X, Y, 0.0, 1.285, -0.11, 1.0)
+        d, _ = sd_segment(X, Y, 0.0, 1.285, -0.1, 1.07)
         blend(v, hexc("#b9b2ac"), soft(d - 0.002, 0.003) * 0.7)
         blend(v, hexc("#dcd6cf"), soft(d - 0.012, 0.012) * 0.4)
     # A red edge to the neck and the armholes, with a fine gold line inside it.
@@ -110,8 +112,8 @@ mat = material("mira", img)
 # ------------------------------------------------------------ rig
 rig = Rig()
 rig.bone("root", (0, 0, 0), (0, 0.2, 0), None, 0.3)
-rig.bone("hips", (0, 0.9, 0), (0, 1.06, 0), "root", 0.17)
-rig.bone("chest", (0, 1.06, 0), (0, 1.38, 0), "hips", 0.17)
+rig.bone("hips", (0, 0.97, 0), (0, 1.12, 0), "root", 0.17)
+rig.bone("chest", (0, 1.12, 0), (0, 1.38, 0), "hips", 0.17)
 rig.bone("neck", (0, 1.38, 0), (0, 1.46, 0), "chest", 0.06)
 rig.bone("head", (0, 1.46, 0), (0, 1.69, 0), "neck", 0.12)
 parts = []
@@ -155,25 +157,25 @@ def body_shape(co):
     co = slim_neck(co, 1.425, 1.49, 0.042)
     """Keeps the chest slight under the tunic, and the waist inside the sash and the skirt."""
     x, y, z = co[:, 0], co[:, 1], co[:, 2]
-    z = np.where((z < -0.085) & (y > 1.12) & (y < 1.4), -0.085 + (z + 0.085) * 0.5, z)
-    k = np.clip((1.2 - y) / 0.1, 0, 1)
+    z = np.where((z < -0.085) & (y > 1.17) & (y < 1.4), -0.085 + (z + 0.085) * 0.5, z)
+    k = np.clip((1.25 - y) / 0.1, 0, 1)
     k = k * k * (3 - 2 * k) * (np.abs(x) < 0.3)
     r = np.maximum(1.0, np.sqrt((x / 0.128) ** 2 + (z / 0.09) ** 2))
     f = 1 + (1 / r - 1) * k
     return np.stack([x * f, y, z * f], axis=1)
 body = donor_body("body",
-    heights={"Hips": (0.86, 0.96), "Spine": (0.96, 1.05), "Spine2": (1.05, 1.24), "Spine3": (1.24, 1.41), "Neck": (1.41, 1.44), "Neck2": (1.44, 1.5), "Head": (1.5, 1.68)},
+    heights={"Hips": (0.93, 1.03), "Spine": (1.03, 1.12), "Spine2": (1.12, 1.26), "Spine3": (1.26, 1.41), "Neck": (1.41, 1.44), "Neck2": (1.44, 1.5), "Head": (1.5, 1.68)},
     limbs={"upper_arm": {"L": bone_ends("sh-l"), "R": bone_ends("sh-r")}, "forearm": {"L": bone_ends("el-l"), "R": bone_ends("el-r")}},
-    groups={"Hips": "hips", "Spine": ("hips", "chest", 1.0, 1.12), "Spine2": "chest", "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
+    groups={"Hips": "hips", "Spine": ("hips", "chest", 1.07, 1.17), "Spine2": "chest", "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
             "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "hips", "shin": "hips", "foot": "hips", "toe": "hips"},
     wide=1.15, arm=0.95, cut=("Head", "hand", "thigh", "shin", "foot", "toe"), shape=body_shape)
 uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
 # The tunic is cut from the skin, so it fits the body and bends with it.
-shirt = shell("tunic", body, lambda p, n: min(tunic(p[0], p[1], n[2] < 0), p[1] - 0.93), lift=0.005)
+shirt = shell("tunic", body, lambda p, n: min(tunic(p[0], p[1], n[2] < 0), p[1] - 1.0), lift=0.005)
 uv_by(shirt, lambda c, n, p, st: at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0)))
 parts.append(shirt)
 # The skin under the tunic, and under the sash and the skirt, is never seen.
-hide_under(body, lambda p, n: max(min(tunic(p[0], p[1], n[2] < 0), p[1] - 0.93), 0.95 - p[1]), margin=0.025)
+hide_under(body, lambda p, n: max(min(tunic(p[0], p[1], n[2] < 0), p[1] - 1.0), 1.02 - p[1]), margin=0.025)
 parts.append(body)
 for side, hand in hands:
     ob = clay(f"hand-{side}", hand, voxel=0.003, smooth=4, faces=300)
@@ -236,28 +238,28 @@ n = 13
 rings = []
 for k in range(n):
     t = k / (n - 1)
-    y = 1.0 - 0.98 * t
+    y = 1.07 - 1.05 * t
     wide = 0.125 + 0.255 * t ** 1.05
     deep = 0.09 + 0.275 * t ** 1.05
     rings.append(((0, y, 0.01 * t), wide, deep))
 skirt = to_object("skirt", tube(rings, sides=48, shape=lambda k, s: 1 + 0.045 * min(1, k / 3) * math.cos(2 * math.pi * 14 * s)))
 uv_by(skirt, lambda c, n, p, st: at.uv("skirt", st[0], 1 - st[1], pad=0.004))
-skirt_bones(rig, 0.95, 0.5, 0.03, (0.14, 0.27, 0.39))
-names, w = skirt_weights(coords(skirt), 0.95, 0.5)
+skirt_bones(rig, 1.02, 0.53, 0.03, (0.14, 0.27, 0.39))
+names, w = skirt_weights(coords(skirt), 1.02, 0.53)
 bind(skirt, ["hips"] + names[1:], w)
 parts.append(skirt)
-sash = to_object("sash", tube([((0, 0.95, 0), 0.166, 0.122), ((0, 0.975, 0), 0.158, 0.115), ((0, 1.03, 0), 0.142, 0.103), ((0, 1.085, 0), 0.147, 0.106), ((0, 1.1, 0), 0.14, 0.1)], sides=20, power=2.3))
+sash = to_object("sash", tube([((0, 1.02, 0), 0.166, 0.122), ((0, 1.045, 0), 0.158, 0.115), ((0, 1.1, 0), 0.142, 0.103), ((0, 1.155, 0), 0.147, 0.106), ((0, 1.17, 0), 0.14, 0.1)], sides=20, power=2.3))
 uv_by(sash, lambda c, n, p, st: at.uv("sash", st[0], st[1], pad=0.004))
 ys = coords(sash)[:, 1]
-k = np.clip((ys - 1.0) / 0.12, 0, 1)
+k = np.clip((ys - 1.07) / 0.12, 0, 1)
 bind(sash, ["hips", "chest"], np.stack([1 - k, k], axis=1))
 parts.append(sash)
-bow = [ellipsoid((0, 1.04, 0.118), (0.035, 0.04, 0.03))]
+bow = [ellipsoid((0, 1.11, 0.118), (0.035, 0.04, 0.03))]
 for sx in (-1, 1):
-    bow.append(ellipsoid((sx * 0.1, 1.06, 0.125), (0.085, 0.06, 0.028)).turn((sx * 0.02, 1.04, 0.12), (0, 0, 1), sx * 18))
-    bow.append(tube([((sx * 0.02, 1.02, 0.125), 0.03, 0.012), ((sx * 0.06, 0.86, 0.15), 0.045, 0.01), ((sx * 0.08, 0.74, 0.17), 0.05, 0.008)], sides=10))
+    bow.append(ellipsoid((sx * 0.1, 1.13, 0.125), (0.085, 0.06, 0.028)).turn((sx * 0.02, 1.11, 0.12), (0, 0, 1), sx * 18))
+    bow.append(tube([((sx * 0.02, 1.09, 0.125), 0.03, 0.012), ((sx * 0.06, 0.93, 0.15), 0.045, 0.01), ((sx * 0.08, 0.81, 0.17), 0.05, 0.008)], sides=10))
 bob = clay("bow", bow, voxel=0.005, smooth=3, faces=260)
-uv_by(bob, lambda c, n, p, st: at.uv("gold", 0.5, (p[1] - 0.72) / 0.42))
+uv_by(bob, lambda c, n, p, st: at.uv("gold", 0.5, (p[1] - 0.79) / 0.42))
 rigid(bob, "hips")
 parts.append(bob)
 for side, piece in sleeves:

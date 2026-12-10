@@ -168,7 +168,7 @@ def sculpted_head(name, c, w, h, d, eye_open=1.35, eye_wide=1.0, full=0.0, nose=
     return head, marks
 
 
-def eyeball(marks, sx, back=0.0105, grow=1.18):
+def eyeball(marks, sx, back=0.004, grow=1.18):
     """An eyeball behind the opening on side sx, and the (centre, radii) it was made with."""
     x, y, z, hw, hh = marks["eye"]
     r = (hw * grow, max(hh * 1.9, hw * 0.72), hw * 0.8)

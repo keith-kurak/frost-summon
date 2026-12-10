@@ -742,6 +742,7 @@ def finish(name, objects, armature, mat, out, limit=None):
     ob.parent = armature
     m = ob.modifiers.new("arm", 'ARMATURE')
     m.object = armature
+    ob.data.validate()
     count = sum(len(p.vertices) - 2 for p in ob.data.polygons)
     print(name, "triangles:", count)
     if limit and count > limit:

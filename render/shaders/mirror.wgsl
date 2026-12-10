@@ -2,12 +2,19 @@
 // from one point and cut the frame into shards; each shard shows the middle of
 // the picture again, at its own size, turn and offset, so one face becomes many.
 // `params` is (amount, frost, spread, flash); `size` is the frame in pixels.
+//
+// The haze comes first: a bright mist with rays of light, in which whatever
+// stands near the figure's depth shows as a blue silhouette with lit edges.
+// `haze` is (amount, the light's place in screen heights from the middle (x, y),
+// the figure's depth in metres); `size.z` is the time in seconds.
 struct Mirror {
     params: vec4<f32>,
     size: vec4<f32>,
+    haze: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> mirror: Mirror;
 @group(0) @binding(1) var scene: texture_2d<f32>;
+@group(0) @binding(2) var depth: texture_2d<f32>;
 
 const SECTORS: i32 = 9;
 const TAU: f32 = 6.2831853;
@@ -29,6 +36,67 @@ fn load(uv: vec2<f32>) -> vec3<f32> {
     return textureLoad(scene, vec2<i32>(pixel), 0).rgb;
 }
 
+fn hash2(p: vec2<f32>) -> f32 {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+fn noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), u.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+fn cloud(p: vec2<f32>) -> f32 {
+    return 0.5 * noise(p) + 0.3 * noise(p * 2.1 + 7.0) + 0.2 * noise(p * 4.3 + 19.0);
+}
+// How much of the figure is at this pixel: 1 inside it, 0 in the mist.
+fn figure(pixel: vec2<f32>) -> f32 {
+    let size = mirror.size.xy;
+    let d = textureLoad(depth, vec2<i32>(clamp(pixel, vec2(0.0), size - 1.0)), 0).r;
+    return step(0.001, d) * (1.0 - smoothstep(1.5, 2.6, abs(d - mirror.haze.w)));
+}
+// The frame in the mist.
+fn hazed(color: vec3<f32>, p: vec2<f32>) -> vec3<f32> {
+    let size = mirror.size.xy;
+    let time = mirror.size.z;
+    let q = (p - size * 0.5) / size.y * 2.0;
+    let from_light = q - vec2(mirror.haze.y, -mirror.haze.z);
+    let r = length(from_light);
+    let turn = atan2(from_light.y, from_light.x);
+
+    // The mist: pale, brightest round the light, with slow clouds, rays from the
+    // light and thin streaks that cross the frame.
+    let rays = pow(0.5 + 0.5 * sin(turn * 7.0 + 1.3 * sin(turn * 3.0 + time * 0.4) + time * 0.25), 3.0)
+        * (0.6 + 0.4 * noise(vec2(turn * 5.0, time * 0.6)));
+    let clouds = cloud(q * 1.6 + vec2(time * 0.12, -time * 0.3));
+    let across = dot(q, vec2(0.34, 0.94)) * 9.0 + 2.0 * noise(q * 2.0 + time * 0.2);
+    let streak = pow(noise(vec2(across, time * 0.7 + dot(q, vec2(0.94, -0.34)) * 0.6)), 5.0);
+    let glow = exp(-r * 1.5);
+    var mist = mix(vec3(0.2, 0.22, 0.6), vec3(0.5, 0.54, 0.95), clouds);
+    mist += vec3(1.0, 1.0, 1.1) * (1.1 * glow * glow + 0.3 * glow + 0.55 * rays * exp(-r * 0.6) + 0.8 * streak);
+
+    // The figure: its own shading, as blues; its brightest parts stay white.
+    let lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    var body = mix(vec3(0.012, 0.016, 0.11), vec3(0.1, 0.13, 0.5), smoothstep(0.02, 0.7, lum));
+    body = mix(body, vec3(1.3, 1.3, 1.5), smoothstep(0.75, 1.3, lum) * 0.7);
+
+    // The light wraps round the figure's edges: the more mist near this pixel,
+    // the more of the light it takes.
+    let here = figure(p);
+    let reach = size.y * 0.012;
+    var open = 0.0;
+    for (var i = 0; i < 8; i++) {
+        let a = f32(i) * 0.7853982;
+        let way = vec2(cos(a), sin(a));
+        open += 1.0 - figure(p + way * reach);
+        open += 1.0 - figure(p + way * reach * 2.6);
+    }
+    open /= 16.0;
+    body += vec3(0.8, 0.85, 1.2) * pow(open, 1.6) * (0.35 + 1.3 * glow);
+    // Mist and streaks drift in front of it too.
+    body = mix(body, mist, 0.06 + 0.55 * streak + 0.12 * clouds * glow);
+    return mix(mist, body, here);
+}
+
 // Where crack `i` leaves the break, as a fraction of a turn.
 fn crack(i: i32) -> f32 {
     return (f32(i) + (hash(f32(i)) - 0.5) * 0.7) / f32(SECTORS);
@@ -42,6 +110,9 @@ fn crack(i: i32) -> f32 {
     let spread = mirror.params.z;
     let flash = mirror.params.w;
     var color = load(uv);
+    if mirror.haze.x > 0.001 {
+        color = mix(color, hazed(color, p.xy), mirror.haze.x);
+    }
     if amount > 0.001 {
         let aspect = vec2(size.x / size.y, 1.0);
         let broke = vec2(0.44, 0.56);

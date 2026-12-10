@@ -1,4 +1,4 @@
-//! Frost Summon's render hooks: one HDR post pass, the mirror
+//! Frost Summon's render hooks: one HDR post pass, the haze and the mirror
 //! (shaders/mirror.wgsl). It reads the simulation's `Mirror` resource and
 //! never changes the world.
 use exact_game_render::hooks::{Pipelines, PostInputs};
@@ -71,7 +71,7 @@ impl Hooks for Passes {
                             });
                     let uniform = gpu.device.create_buffer(&wgpu::BufferDescriptor {
                         label: Some("mirror"),
-                        size: 32,
+                        size: 48,
                         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                         mapped_at_creation: false,
                     });
@@ -92,8 +92,12 @@ impl Hooks for Passes {
                 m.flash,
                 view.pixels.0 as f32,
                 view.pixels.1 as f32,
+                m.time,
                 0.,
-                0.,
+                m.haze,
+                m.haze_at[0],
+                m.haze_at[1],
+                m.haze_depth,
             ]
             .map(f32::to_le_bytes)
             .concat();
@@ -103,8 +107,8 @@ impl Hooks for Passes {
     }
     fn needs(&self) -> Needs {
         match (self.pass.get().is_some(), self.pass.pending()) {
-            (true, true) => Needs::HDR_POST | Needs::PENDING,
-            (true, false) => Needs::HDR_POST,
+            (true, true) => Needs::HDR_POST | Needs::FINAL_DEPTH | Needs::PENDING,
+            (true, false) => Needs::HDR_POST | Needs::FINAL_DEPTH,
             (false, _) => Needs::PENDING,
         }
     }
@@ -134,6 +138,10 @@ impl Hooks for Passes {
                 wgpu::BindGroupEntry {
                     binding: 1,
                     resource: wgpu::BindingResource::TextureView(inputs.input),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(inputs.depth.unwrap_or(inputs.input)),
                 },
             ],
         });

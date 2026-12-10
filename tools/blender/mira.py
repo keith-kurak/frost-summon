@@ -6,6 +6,7 @@ import bpy
 from lib import *
 from parts import head_pieces, arm_pieces, mitten, skull_z
 from donor import donor_body, slim_neck
+from face import sculpted_head, eyeball, lid_patch
 
 args = sys.argv[sys.argv.index("--") + 1:]
 reset()
@@ -16,6 +17,10 @@ SH = (0.185, 1.365, 0.0)
 UPPER, FORE = 0.28, 0.26
 SPAN = 0.34
 
+# ------------------------------------------------------------ head
+# The head comes first: the face paint, the eyes and the lids follow its features.
+head, marks = sculpted_head("head", HEAD, HW, HH, HD, eye_open=1.42, eye_wide=1.12, full=0.6, soften=1.0, nose=0.8, nose_wide=0.85, lips=1.8, smooth=3)
+
 # ------------------------------------------------------------ texture
 at = Atlas(2048)
 at.rect("face", 0, 0.5, 0.5, 1)
@@ -23,15 +28,20 @@ at.rect("front", 0.5, 0.5, 0.75, 1)
 at.rect("back", 0.75, 0.5, 1, 1)
 at.rect("skirt", 0, 0, 0.5, 0.5)
 at.rect("sleeve", 0.5, 0.25, 0.75, 0.5)
-at.rect("sash", 0.75, 0.25, 1, 0.5)
+at.rect("sash", 0.75, 0.375, 1, 0.5)
+at.rect("eye", 0.75, 0.25, 0.875, 0.375)
 at.rect("hair", 0.5, 0, 0.75, 0.25)
 for i, n in enumerate(("skin", "gold", "lid", "ribbon")):
     at.rect(n, 0.75 + 0.125 * (i % 2), 0.125 * (i // 2), 0.875 + 0.125 * (i % 2), 0.125 + 0.125 * (i // 2))
 SKIN = "#eecdb0"
 face = dict(skin=SKIN, shade="#d6ad95", blush="#e89a8c", lip="#cc6f70", lip_dark="#7a3a3c", iris="#5a9a72", iris_dark="#1e3a2c",
             lash="#2a1a14", brow="#3a2416", lid=None, eye=(0.039, 0.011, 0.0185, 0.009), slant=0.12, brow_y=0.038, nose_y=-0.03,
-            mouth_y=-0.0715, mouth_w=0.023)
+            mouth_y=-0.0715, mouth_w=0.027)
+mx, my, mz, mhw, mhh = marks["eye"]
+face.update(eye=(mx - HEAD[0], my - HEAD[1], mhw, mhh), brow_y=my - HEAD[1] + mhh + 0.017,
+            upper=[(x - HEAD[0], y - HEAD[1]) for x, y in marks["upper"]], lower=[(x - HEAD[0], y - HEAD[1]) for x, y in marks["lower"]])
 paint_face(at, "face", SPAN, face)
+paint_eye(at, "eye", face, size=0.5)
 v, S, T = at.grid("skin"); v[...] = hexc(SKIN)
 v, S, T = at.grid("gold"); v[...] = hexc("#e0a020"); blend(v, hexc("#a86a10"), np.clip(0.5 - T, 0, 1) * 0.8)
 v, S, T = at.grid("ribbon"); v[...] = hexc("#c8324a")
@@ -168,12 +178,16 @@ for side, hand in hands:
     parts.append(ob)
 
 # ------------------------------------------------------------ head
-head = clay("head", head_pieces(HEAD, HW, HH, HD, full=0.6), voxel=0.004, smooth=24, faces=None)
 uv_by(head, lambda c, n, p, st: at.uv("face", 0.5 + (p[0] - HEAD[0]) / SPAN, 0.5 + (p[1] - HEAD[1]) / SPAN) if c[2] < 0.035 else at.uv("skin", 0.5, 0.5))
 rigid(head, "head")
 parts.append(head)
 for side, sx in (("l", -1), ("r", 1)):
-    lid = to_object(f"lid-{side}", skin_patch(head, (HEAD[0] + sx * EX, HEAD[1] + EY + 0.001), 0.0225, 0.0113))
+    ball, cen, radii = eyeball(marks, sx)
+    eye = to_object(f"eye-{side}", ball)
+    uv_by(eye, lambda c0, n, p, st, cen=cen, radii=radii: at.uv("eye", 0.5 + (p[0] - cen[0]) / (2 * radii[0]), 0.5 + (p[1] - cen[1]) / (2 * radii[1]), pad=0.004))
+    rigid(eye, "head")
+    parts.append(eye)
+    lid = to_object(f"lid-{side}", lid_patch(marks, sx, cen, radii))
     uv_by(lid, lambda c0, n, p, st: at.uv("lid", st[0], st[1]))
     rigid(lid, f"lid-{side}")
     parts.append(lid)

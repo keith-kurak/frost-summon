@@ -419,6 +419,9 @@ def paint_face(atlas, rect, span, f):
 
     for sx in (-1, 1):
         cx = sx * ex
+        if f.get("upper"):
+            _modelled_eye(view, X, Y, f, sx, mid)
+            continue
         # Eye space: u runs from the inner corner (-1) to the outer (1).
         u = (X - cx) * sx / ew
         yy = Y - ey - f["slant"] * u * eh
@@ -505,6 +508,72 @@ def paint_face(atlas, rect, span, f):
         blend(view, lip * 0.8, soft(d - 0.0003, 0.0006) * 0.3)
     blend(view, np.clip(lip * 1.25 + 0.12, 0, 1), soft(sd_ellipse(X, Y, 0, my - 0.0042, mw * 0.4, 0.0018), 0.002) * 0.55)
     stroke(view, X, Y, [(-mw * 1.04, my + 0.0006), (-mw * 0.5, my - 0.0004), (0, my - 0.0002), (mw * 0.5, my - 0.0004), (mw * 1.04, my + 0.0006)], 0.0016, hexc(f["lip_dark"]), strength=0.9)
+
+
+def _modelled_eye(view, X, Y, f, sx, mid):
+    """The paint round an eye opening that the head models: shadow, lash lines, crease, brow.
+    f["upper"] and f["lower"] are the lid edges of the right eye, inner corner first."""
+    ex, ey, ew, eh = f["eye"]
+    cx = sx * ex
+    shade = hexc(f["shade"])
+    up = [(sx * x, y) for x, y in f["upper"]]
+    lo = [(sx * x, y) for x, y in f["lower"]]
+    if f.get("lid"):
+        lid = soft(sd_ellipse(X, Y, cx + sx * 0.002, ey + eh * 1.3, ew * 1.15, eh * 1.9), 0.008)
+        blend(view, hexc(f["lid"]), lid * 0.75 * mid)
+        if f.get("sweep"):
+            far = np.clip((0.086 - np.abs(X)) / 0.02, 0, 1)
+            d, h = sd_segment(X, Y, cx + sx * ew * 0.3, ey + eh * 1.3, cx + sx * ew * 2.3, ey + eh * 2.6)
+            blend(view, hexc(f["lid"]), soft(d - eh * (1.5 - 0.6 * h), 0.009) * f["sweep"] * far)
+    else:
+        blend(view, shade, soft(sd_ellipse(X, Y, cx, ey + eh * 1.2, ew * 1.1, eh * 1.6), 0.008) * 0.3 * mid)
+    lash = hexc(f["lash"])
+    # The upper lash line, with a flick past the outer corner, and single lashes.
+    (ax, ay), (bx, by) = up[-2], up[-1]
+    flick = (bx + (bx - ax) * 0.5 + sx * ew * 0.1, by + eh * 0.45)
+    stroke(view, X, Y, up + [flick], eh * 0.42, lash, taper=False)
+    n = len(up)
+    for i in range(n // 2, n):
+        px, py = up[i]
+        a = (i - n // 2 + 1) / (n - n // 2)
+        long = eh * (0.4 + 0.5 * a)
+        stroke(view, X, Y, [(px, py), (px + sx * long * (0.3 + 0.6 * a), py + long * 0.85)], eh * 0.13, lash, strength=0.9)
+    stroke(view, X, Y, lo, eh * 0.16, lash, strength=0.6, taper=False)
+    # The crease above the lid.
+    stroke(view, X, Y, [(x, y + eh * 0.85 * math.sin(math.pi * (i + 0.5) / n)) for i, (x, y) in enumerate(up)], 0.0011, shade * 0.75, strength=0.55)
+    by = f["brow_y"]
+    pts = [(cx + sx * ew * a, by + 0.006 * (1 - (a - 0.15) ** 2) + f.get("brow_lift", 0.0) * a) for a in np.linspace(-1.1, 1.25, 12)]
+    stroke(view, X, Y, pts, f.get("brow_w", 0.0042), hexc(f["brow"]), edge=0.0016, strength=0.8)
+    for (bx, byy) in pts[1:-1]:
+        for dx in (0.0, 0.0018):
+            stroke(view, X, Y, [(bx + sx * dx, byy - 0.0016), (bx + sx * (dx + 0.0032), byy + 0.0022)], 0.0007, hexc(f["brow"]) * 0.6, strength=0.75)
+
+
+def paint_eye(atlas, rect, f, size=0.4):
+    """An eyeball seen from the front: the rect spans its width. `size` is the iris's
+    radius as a part of the eyeball's half width."""
+    view, S, T = atlas.grid(rect)
+    X, Y = (S - 0.5) * 2, (T - 0.5) * 2
+    view[...] = (0.93, 0.93, 0.95)
+    rr = np.sqrt(X ** 2 + Y ** 2)
+    blend(view, hexc(f["blush"]), np.clip((rr - 0.55) / 0.5, 0, 1) * 0.35)
+    gx, gy = f.get("gaze", (0.0, 0.0))
+    ix, iy, ir = gx * size, gy * size, size
+    r = np.sqrt((X - ix) ** 2 + (Y - iy) ** 2)
+    e = 0.012
+    blend(view, hexc(f["iris_dark"]), soft(r - ir, e))
+    blend(view, hexc(f["iris"]), soft(r - ir * 0.86, e) * np.clip(0.55 + (iy - Y) / ir * 0.6, 0.15, 1))
+    ang = np.arctan2(Y - iy, X - ix)
+    rays = 0.5 + 0.5 * np.sin(ang * 23 + 2.0 * np.sin(ang * 7))
+    inside = soft(r - ir * 0.84, e)
+    blend(view, np.clip(hexc(f["iris"]) * 1.35 + 0.08, 0, 1), inside * rays * np.clip((r / ir - 0.4) / 0.3, 0, 1) * 0.45)
+    blend(view, np.clip(hexc(f["iris"]) * 1.5 + 0.15, 0, 1), inside * soft(np.abs(r - ir * 0.5) - ir * 0.06, e) * 0.5 * np.clip(0.4 + (iy - Y) / ir, 0, 1))
+    blend(view, hexc(f["iris_dark"]) * 0.6, soft(np.abs(r - ir * 0.93) - ir * 0.07, e) * 0.85)
+    blend(view, [0.02, 0.02, 0.04], soft(r - ir * 0.4, e))
+    # The lid's shadow over the top of the eye, then two highlights.
+    blend(view, [0.05, 0.05, 0.1], np.clip((Y - iy - ir * 0.25) / (ir * 1.2), 0, 1) * 0.5)
+    blend(view, [1, 1, 1], soft(np.sqrt((X - ix + ir * 0.33) ** 2 + (Y - iy - ir * 0.38) ** 2) - ir * 0.2, e))
+    blend(view, [1, 1, 1], soft(np.sqrt((X - ix - ir * 0.3) ** 2 + (Y - iy + ir * 0.42) ** 2) - ir * 0.09, e) * 0.8)
 
 
 def paint_hair(atlas, rect, base, light, dark, seed=1, bands=None, band_colour=None):

@@ -499,9 +499,9 @@ fn summon(t: f32, time: f32) -> Look {
     // The skirt billows on the way down and settles when she lands.
     l.skirt = 0.55 * (1.0 - k(t, 15.8, 17.2));
     l.worn_cloak = t < 23.2;
-    // In the mirror her eyes open once, slowly, and she does not blink.
+    // In the mirror her eyes open once, at once, and she does not blink: a lid
+    // that is part way shows as a disc that shrinks in the eye.
     l.eyes_open = t >= 20.2;
-    l.shut = 1.0 - k(t, 20.2, 21.1);
     l.blinks = t >= 23.0;
     l.crest = mix(0.15, 0.6, k(t, 22.0, 22.6));
     let toss = k(t, 23.2, 23.6) * (1.0 - k(t, 24.0, 25.0));

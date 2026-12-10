@@ -1,0 +1,17 @@
+# Render hooks (app.json game.render): the mirror pass over the engine's frame.
+# Only the GPU shell links this crate; the simulation never does.
+# ../.shells is generated: `bun exact.mjs shells` writes it, as any bake does.
+[package]
+name = "frost-summon-render"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+workspace = "../.shells"
+
+[dependencies]
+exact-game-render.workspace = true
+exact-gpu.workspace = true
+frost-summon-logic = { path = "../logic" }
+
+[build-dependencies]
+exact-gpu-reflect.workspace = true

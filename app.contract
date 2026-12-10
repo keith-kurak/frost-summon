@@ -1,0 +1,91 @@
+shape Row
+  key: string
+  name: string
+  action: string
+  on: bool
+  more: bool
+
+shape Member
+  name: string
+  hp: number
+  hp_max: number
+  mp: number
+  gauge: number
+
+shape Turn
+  key: string
+  name: string
+  foe: bool
+
+shape Hud
+  phase: string
+  shot: number
+  damage: string
+  title: string
+  rows: Row[]
+  party: Member[]
+  turns: Turn[]
+
+component FrostSummon
+  state again = false
+  state paused = false
+  resource hud = exactSurface("world") as shape Hud
+
+  action restart
+    again = not again
+
+  action pause
+    paused = not paused
+
+  view
+    main width="100%" height="100%" background-color="#05070c" color="#ffffff"
+      canvas surface=world(paused=paused, restart=again) testId="world" width="100%" height="100%" position="relative"
+        button press=pause testId="pause" aria-label=(paused ? "Resume" : "Pause") aria-keyshortcuts="P" position="absolute" left=12 top=12 padding=5 padding-left=12 padding-right=12 border-radius=0 background-color=(paused ? "#b9a4ffb3" : "#5a48b04d")
+          text (paused ? "Resume (P)" : "Pause (P)") font-size=12 color="#ffffff"
+        // The battle menu: the commands of whoever acts, as see-through bands.
+        // The world owns the cursor (arrows, Space or Enter, Escape); a row's
+        // button chooses it.
+        if hud.title != ""
+          column testId="menu" position="absolute" left=0 bottom=28 width="19rem" gap=2
+            text hud.title testId="menu-title" font-size=12 font-weight=700 letter-spacing=1 padding-left=44 color="#ffd9a0"
+            for r in hud.rows key=r.key
+              button action=r.action testId=`row-${r.key}` aria-label=r.name aria-current=r.on padding=7 padding-left=14 border-radius=0 background-color="#00000000" background-image=(r.on ? "linear-gradient(90deg, #b9a4ffb3 0%, #8f7ae699 70%, #8f7ae600 100%)" : "linear-gradient(90deg, #5a48b066 0%, #5a48b04d 70%, #5a48b000 100%)")
+                row width="100%" gap=8 align-items="center"
+                  text (r.on ? "▶" : " ") width="1.4rem" color="#ffe9a8"
+                  text r.name flex-grow=1 text-align="center" font-weight=600 color="#ffffff"
+                  text (r.more ? "›" : " ") width="1.4rem" color="#ffe9a8"
+        // The status of everyone on the field: HP, MP and the overdrive gauge.
+        if hud.title != ""
+          column testId="party" position="absolute" right=0 bottom=28 width="24rem" gap=4
+            for m in hud.party key=m.name
+              column testId=`member-${m.name}` padding=5 padding-left=56 padding-right=28 gap=3 background-image="linear-gradient(90deg, #5a48b000 0%, #5a48b080 22%, #5a48b080 80%, #5a48b000 100%)"
+                row gap=10 align-items="baseline"
+                  text m.name flex-grow=1 white-space="nowrap" font-weight=600
+                  text "HP" font-size=11 color="#8fe0a8"
+                  text `${m.hp}` width="3rem" text-align="right" font-variant-numeric="tabular-nums"
+                  text "MP" font-size=11 color="#8fc0ff"
+                  text `${m.mp}` width="2.2rem" text-align="right" font-variant-numeric="tabular-nums"
+                box width="100%" height=3 background-color="#1a123a99"
+                  box width=`${m.gauge}%` height=3 background-color=(m.gauge == 100 ? "#ffd75a" : "#e8742a")
+        // Who acts next, from the top.
+        if hud.title != ""
+          column testId="turns" position="absolute" right=28 top=28 padding=3 gap=2 background-color="#1a123a80" border="1px solid #b9a4ff80"
+            for t in hud.turns key=t.key
+              row gap=4 align-items="center"
+                box width=(t.key == "0" ? 0 : 10) height=22 background-color="#8f7ae680"
+                text t.name testId=`turn-${t.key}` width="3.6rem" padding=3 font-size=11 font-weight=700 text-align="center" color="#ffffff" background-color=(t.foe ? "#a02a2ab3" : "#2a3fc0b3")
+                text (t.key == "0" ? "◀" : " ") width="0.8rem" font-size=10 color="#ffd75a"
+        if hud.phase == "done"
+          column testId="victory" position="absolute" left=0 top="5%" width="100%" gap=8 align-items="center"
+            text "Victory" font-size=44 font-weight=700 letter-spacing=6 color="#ffe9a8"
+            column width="20rem" padding=10 gap=4 background-image="linear-gradient(90deg, #5a48b000 0%, #5a48b080 20%, #5a48b080 80%, #5a48b000 100%)"
+              row padding-left=40 padding-right=40
+                text "Experience" flex-grow=1
+                text "4200" font-variant-numeric="tabular-nums"
+              row padding-left=40 padding-right=40
+                text "Coins" flex-grow=1
+                text "860" font-variant-numeric="tabular-nums"
+            button press=restart testId="again" autofocus aria-label="Play again" padding=8 padding-left=28 padding-right=28 border-radius=0 background-color="#b9a4ffb3"
+              text "Again" color="#ffffff" font-weight=600
+        if hud.damage != ""
+          text hud.damage testId="damage" aria-live="polite" position="absolute" left="24%" top="26%" font-size=64 font-weight=700 color="#ffffff"

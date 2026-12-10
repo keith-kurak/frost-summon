@@ -1,0 +1,19 @@
+// The menu on a host: `bun exact.mjs test web` (also macos).
+// The show's timing is tested hostless in logic/tests: `bun exact.mjs test-rust`.
+test "The battle menu opens the summon list, then the show hides it"
+  expect tree has "world"
+  clock +500
+  expect text "menu-title" == "Mira"
+  expect tree has "member-Tarn"
+  tap "row-1"
+  clock +500
+  expect text "menu-title" == "Summon"
+  tap "row-0"
+  clock +500
+  expect tree missing "menu"
+  expect tree missing "party"
+
+test "The turn order shows who acts next"
+  clock +500
+  expect text "turn-0" == "Mira"
+  expect text "turn-2" == "Beast"

@@ -1,0 +1,236 @@
+"""Mira, the caller: builds art/mira.glb. Run: blender -b --python mira.py -- <out.glb> [preview dir]"""
+import sys, os, math
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+import bpy
+from lib import *
+from parts import head_pieces, arm_pieces, mitten, skull_z
+
+args = sys.argv[sys.argv.index("--") + 1:]
+reset()
+
+HEAD = np.array((0.0, 1.56, 0.0))
+HW, HH, HD = 0.212, 0.25, 0.225
+SH = (0.185, 1.365, 0.0)
+UPPER, FORE = 0.28, 0.26
+SPAN = 0.34
+
+# ------------------------------------------------------------ texture
+at = Atlas(2048)
+at.rect("face", 0, 0.5, 0.5, 1)
+at.rect("front", 0.5, 0.5, 0.75, 1)
+at.rect("back", 0.75, 0.5, 1, 1)
+at.rect("skirt", 0, 0, 0.5, 0.5)
+at.rect("sleeve", 0.5, 0.25, 0.75, 0.5)
+at.rect("sash", 0.75, 0.25, 1, 0.5)
+at.rect("hair", 0.5, 0, 0.75, 0.25)
+for i, n in enumerate(("skin", "gold", "lid", "ribbon")):
+    at.rect(n, 0.75 + 0.125 * (i % 2), 0.125 * (i // 2), 0.875 + 0.125 * (i % 2), 0.125 + 0.125 * (i // 2))
+SKIN = "#eecdb0"
+face = dict(skin=SKIN, shade="#d6ad95", blush="#e89a8c", lip="#cc6f70", lip_dark="#7a3a3c", iris="#5a9a72", iris_dark="#1e3a2c",
+            lash="#2a1a14", brow="#3a2416", lid=None, eye=(0.038, 0.011, 0.0165, 0.0076), slant=0.12, brow_y=0.038, nose_y=-0.03,
+            mouth_y=-0.0715, mouth_w=0.023)
+paint_face(at, "face", SPAN, face)
+v, S, T = at.grid("skin"); v[...] = hexc(SKIN)
+v, S, T = at.grid("gold"); v[...] = hexc("#e0a020"); blend(v, hexc("#a86a10"), np.clip(0.5 - T, 0, 1) * 0.8)
+v, S, T = at.grid("ribbon"); v[...] = hexc("#c8324a")
+v, S, T = at.grid("lid"); v[...] = hexc(SKIN); blend(v, hexc("#c79a82"), np.clip(T - 0.5, 0, 1) * 0.5); blend(v, hexc("#2a1a14"), soft(np.abs(T - 0.3) - 0.06, 0.03))
+paint_hair(at, "hair", "#3a2416", "#6a4428", "#1c0f0a", seed=3)
+# The tunic, front and back. X and Y are metres on the body.
+FX0, FX1, FY0, FY1 = -0.25, 0.25, 0.86, 1.5
+for name in ("front", "back"):
+    v, S, T = at.grid(name)
+    X, Y = FX0 + (FX1 - FX0) * S, FY0 + (FY1 - FY0) * T
+    v[...] = hexc("#f4f1e8")
+    blend(v, hexc("#cfc8c0"), np.clip((np.abs(X) - 0.09) / 0.1, 0, 1) * 0.6)
+    blend(v, hexc("#d8d2cc"), soft(np.abs(Y - 1.16) - 0.04, 0.08) * 0.25)
+    if name == "front":
+        vee = Y - (1.285 + 1.25 * np.abs(X))
+        neck = np.minimum(vee, 0.1 - np.abs(X))
+        blend(v, hexc("#c8324a"), soft(-(neck + 0.014), 0.003))
+        blend(v, hexc(SKIN), soft(-neck, 0.003))
+        blend(v, hexc("#c79a82"), soft(-neck, 0.003) * soft(np.abs(X) - 0.012, 0.03) * np.clip((1.36 - Y) / 0.08, 0, 1) * 0.3)
+        # The wrap: the left side lies over the right.
+        d, _ = sd_segment(X, Y, 0.0, 1.285, -0.11, 1.0)
+        blend(v, hexc("#b9b2ac"), soft(d - 0.002, 0.003) * 0.7)
+    else:
+        neck = np.minimum(Y - 1.395 - 0.3 * np.abs(X), 0.075 - np.abs(X))
+        blend(v, hexc("#c8324a"), soft(-(neck + 0.012), 0.003))
+        blend(v, hexc(SKIN), soft(-neck, 0.003))
+    # The tunic has no sleeves: the shoulders are bare, with a red edge to the armhole.
+    hole = sd_ellipse(np.abs(X), Y, 0.235, 1.4, 0.1, 0.13)
+    blend(v, hexc("#c8324a"), soft(hole - 0.012, 0.003))
+    blend(v, hexc(SKIN), soft(hole, 0.003))
+# The skirt: indigo pleats with a pale hem band of diamonds.
+v, S, T = at.grid("skirt")
+v[...] = hexc("#3b2a6e")
+pleat = 0.5 + 0.5 * np.cos(S * 2 * math.pi * 14)
+blend(v, hexc("#221548"), (1 - pleat) ** 2 * 0.7 * np.clip(1.15 - T, 0, 1))
+blend(v, hexc("#5a48a0"), pleat ** 6 * 0.35)
+blend(v, hexc("#191036"), np.clip(T - 0.82, 0, 1) * 2.0)
+band = soft(np.abs(T - 0.085) - 0.045, 0.004)
+blend(v, hexc("#e9e2f4"), band)
+u = (S * 56) % 1.0
+dia = np.abs(u - 0.5) * 0.09 / 0.5 + np.abs(T - 0.085)
+blend(v, hexc("#c8324a"), soft(dia - 0.03, 0.004) * band)
+blend(v, hexc("#e0a020"), soft(np.abs(np.abs(T - 0.085) - 0.045) - 0.006, 0.003))
+# The sleeve: white at the shoulder, rose, then crimson at the hem.
+v, S, T = at.grid("sleeve")
+v[...] = hexc("#f4f1e8")
+blend(v, hexc("#f0a0b4"), np.clip((T - 0.3) / 0.35, 0, 1))
+blend(v, hexc("#c8324a"), np.clip((T - 0.62) / 0.3, 0, 1))
+blend(v, hexc("#e0a020"), soft(np.abs(T - 0.955) - 0.012, 0.004))
+blend(v, hexc("#000000"), (0.5 - 0.5 * np.cos(S * 2 * math.pi * 6)) ** 3 * 0.12)
+# The sash: gold cloth with a woven line and red cords.
+v, S, T = at.grid("sash")
+v[...] = hexc("#e0a020")
+blend(v, hexc("#f4cf60"), (0.5 + 0.5 * np.sin(S * 2 * math.pi * 40)) * (0.5 + 0.5 * np.sin(T * 2 * math.pi * 9)) * 0.5)
+blend(v, hexc("#a86a10"), soft(np.abs(T - 0.5) - 0.47, 0.03) * -1 + 1)
+for t in (0.4, 0.6):
+    blend(v, hexc("#c8324a"), soft(np.abs(T - t) - 0.03, 0.01))
+img = at.image("mira")
+mat = material("mira", img)
+
+# ------------------------------------------------------------ rig
+rig = Rig()
+rig.bone("root", (0, 0, 0), (0, 0.2, 0), None, 0.3)
+rig.bone("hips", (0, 0.9, 0), (0, 1.06, 0), "root", 0.17)
+rig.bone("chest", (0, 1.06, 0), (0, 1.38, 0), "hips", 0.17)
+rig.bone("neck", (0, 1.38, 0), (0, 1.46, 0), "chest", 0.06)
+rig.bone("head", (0, 1.46, 0), (0, 1.69, 0), "neck", 0.12)
+parts = []
+skin_pieces = [tube([((0, 0.88, 0), 0.15, 0.1), ((0, 0.93, 0), 0.16, 0.105), ((0, 1.03, 0), 0.122, 0.085), ((0, 1.2, 0), 0.145, 0.098),
+                     ((0, 1.3, -0.005), 0.16, 0.105), ((0, 1.365, 0), 0.165, 0.088), ((0, 1.405, 0), 0.075, 0.06), ((0, 1.44, 0), 0.046, 0.046), ((0, 1.5, -0.005), 0.043, 0.045)], sides=24)]
+hands, sleeves = [], []
+for side, sx in (("l", -1), ("r", 1)):
+    S = np.array((sx * SH[0], SH[1], SH[2]))
+    arm, E, W = arm_pieces(sx, S, UPPER, FORE)
+    hand = mitten(sx, W)
+    # The sleeve widens to a deep cuff that hangs behind the wrist.
+    # It starts on the upper arm and leaves the shoulder bare.
+    rings = [(S + (0, -0.095, 0), 0.05, 0.05), (S + (0, -0.1, 0), 0.058, 0.06), (S + (0, -0.13, 0.002), 0.064, 0.07), (S + (0, -0.2, 0.008), 0.072, 0.086), (S + (0, -0.28, 0.02), 0.08, 0.11), (S + (0, -0.44, 0.05), 0.086, 0.15), (S + (0, -0.53, 0.065), 0.088, 0.168)]
+    sleeve = tube(rings, sides=28, power=2.3)
+    hole = tube([(rings[-1][0] + (0, -0.002, 0), 0.07, 0.14), (rings[-1][0] + (0, 0.1, -0.02), 0.05, 0.08)], sides=20, cap=True)
+    hole.st[:, 1] = 2.0
+    turn = 45 * sx
+    for p in arm + hand + [sleeve, hole]:
+        p.turn(S, (0, 0, 1), turn)
+    skin_pieces += arm
+    hands.append((side, hand))
+    sleeves.append((side, join([sleeve, hole])))
+    rig.bone(f"sh-{side}", S, E, "chest", 0.06, sx)
+    rig.bone(f"el-{side}", E, W, f"sh-{side}", 0.05, sx)
+    rig.bone(f"hand-{side}", W, W - (0, 0.12, 0), f"el-{side}", 0.05, sx)
+    rig.turn([f"sh-{side}", f"el-{side}", f"hand-{side}"], S, (0, 0, 1), turn)
+rig.bone("tail-0", (0, 1.46, 0.11), (0, 1.25, 0.15), "head", 0.06)
+rig.bone("tail-1", (0, 1.25, 0.15), (0, 1.0, 0.17), "tail-0", 0.06)
+EX, EY = face["eye"][0], face["eye"][1]
+for side, sx in (("l", -1), ("r", 1)):
+    rig.bone(f"lid-{side}", HEAD + (sx * EX, EY, -0.07), HEAD + (sx * EX, EY, -0.12), "head", 0.02)
+
+# ------------------------------------------------------------ body
+body = clay("body", skin_pieces, voxel=0.006, smooth=14, faces=6000, polish=5)
+def body_uv(c, n, p, st):
+    if abs(c[0]) < 0.235 and c[1] > 0.86:
+        return at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0))
+    return at.uv("skin", 0.5, 0.5)
+uv_by(body, body_uv)
+names = ["hips", "chest", "neck", "head", "sh-l", "el-l", "sh-r", "el-r"]
+bind(body, names, rig.weights(coords(body), names))
+parts.append(body)
+for side, hand in hands:
+    ob = clay(f"hand-{side}", hand, voxel=0.003, smooth=4, faces=900)
+    uv_by(ob, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
+    rigid(ob, f"hand-{side}")
+    parts.append(ob)
+
+# ------------------------------------------------------------ head
+head = clay("head", head_pieces(HEAD, HW, HH, HD, full=0.6), voxel=0.004, smooth=24, faces=None)
+uv_by(head, lambda c, n, p, st: at.uv("face", 0.5 + (p[0] - HEAD[0]) / SPAN, 0.5 + (p[1] - HEAD[1]) / SPAN) if c[2] < 0.035 else at.uv("skin", 0.5, 0.5))
+rigid(head, "head")
+parts.append(head)
+for side, sx in (("l", -1), ("r", 1)):
+    lid = to_object(f"lid-{side}", skin_patch(head, (HEAD[0] + sx * EX, HEAD[1] + EY + 0.001), 0.02, 0.0095))
+    uv_by(lid, lambda c0, n, p, st: at.uv("lid", st[0], st[1]))
+    rigid(lid, f"lid-{side}")
+    parts.append(lid)
+
+# ------------------------------------------------------------ hair
+def hp(x, y, z):
+    return HEAD + (x * HW, y * HH, z * HD)
+cap = [ellipsoid(hp(0, 0.07, 0.05), (0.5 * HW + 0.011, 0.43 * HH + 0.012, 0.5 * HD + 0.012), seg=28, rings=16),
+       ellipsoid(hp(0, -0.12, 0.3), (0.44 * HW, 0.4 * HH, 0.26 * HD))]
+cut = [ellipsoid(hp(0, -0.2, -0.62), (0.62 * HW, 0.5 * HH, 0.6 * HD), seg=28, rings=16)]
+capob = clay("cap", cap, voxel=0.004, smooth=3, faces=1800, cut=cut)
+hair = []
+def brow(x, y, out=0.004):
+    return (HEAD[0] + x * HW, HEAD[1] + y * HH, skull_z(HEAD, HW, HH, HD, x * HW, y * HH) - out)
+for x, drop, lean in ((-0.43, 0.2, -0.03), (-0.31, 0.17, -0.06), (-0.18, 0.15, -0.09), (-0.04, 0.14, -0.11), (0.1, 0.15, -0.09), (0.23, 0.17, -0.05), (0.35, 0.19, -0.01), (0.44, 0.22, 0.03)):
+    hair.append(tube([(brow(x * 0.5, 0.49, 0.0), 0.02, 0.012), (brow(x * 0.8, 0.42), 0.026, 0.009), (brow(x * 0.95, 0.33), 0.026, 0.008), (brow(x + lean * 0.5, 0.25), 0.02, 0.007), (brow(x + lean, drop, 0.002), 0.004, 0.003)], sides=8))
+for sx in (-1, 1):
+    hair.append(tube([(hp(sx * 0.44, 0.34, -0.12), 0.016, 0.03), (hp(sx * 0.5, 0.05, -0.2), 0.014, 0.03), (hp(sx * 0.485, -0.25, -0.25), 0.012, 0.024), (hp(sx * 0.44, -0.46, -0.28), 0.008, 0.014), (hp(sx * 0.4, -0.58, -0.29), 0.003, 0.004)], sides=10))
+tail = [((0, 1.47, 0.105), 0.03, 0.03), ((0, 1.4, 0.135), 0.042, 0.036), ((0, 1.25, 0.15), 0.046, 0.04), ((0, 1.1, 0.16), 0.036, 0.032), ((0, 0.98, 0.17), 0.008, 0.008)]
+hair.append(tube(tail, sides=12))
+hob = clay("hair", hair, voxel=0.003, smooth=3, faces=3500)
+def hair_uv(c, n, p, st):
+    a = abs(math.atan2(p[0], p[2] + 0.02)) / math.pi
+    return at.uv("hair", a * 0.9 + 0.05 + 0.25 * (p[1] - 1.3), (p[1] - 0.95) / 0.8)
+uv_by(hob, hair_uv)
+uv_by(capob, hair_uv)
+rigid(capob, "head")
+parts.append(capob)
+co = coords(hob)
+names = ["head", "tail-0", "tail-1"]
+w = rig.weights(co, names, power=5)
+w[co[:, 1] > 1.43] = (1, 0, 0)
+bind(hob, names, w)
+parts.append(hob)
+ribbon = to_object("ribbon", tube([((0, 1.415, 0.132), 0.047, 0.041), ((0, 1.385, 0.137), 0.049, 0.043)], sides=14))
+uv_by(ribbon, lambda c, n, p, st: at.uv("ribbon", 0.5, 0.5))
+rigid(ribbon, "tail-0")
+parts.append(ribbon)
+
+# ------------------------------------------------------------ clothes
+n = 13
+rings = []
+for k in range(n):
+    t = k / (n - 1)
+    y = 1.0 - 0.98 * t
+    wide = 0.125 + 0.255 * t ** 1.05
+    deep = 0.09 + 0.275 * t ** 1.05
+    rings.append(((0, y, 0.01 * t), wide, deep))
+skirt = to_object("skirt", tube(rings, sides=84, shape=lambda k, s: 1 + 0.045 * min(1, k / 3) * math.cos(2 * math.pi * 14 * s)))
+uv_by(skirt, lambda c, n, p, st: at.uv("skirt", st[0], 1 - st[1], pad=0.004))
+rigid(skirt, "hips")
+parts.append(skirt)
+sash = to_object("sash", tube([((0, 0.95, 0), 0.166, 0.122), ((0, 0.975, 0), 0.158, 0.115), ((0, 1.03, 0), 0.142, 0.103), ((0, 1.085, 0), 0.147, 0.106), ((0, 1.1, 0), 0.14, 0.1)], sides=28, power=2.3))
+uv_by(sash, lambda c, n, p, st: at.uv("sash", st[0], st[1], pad=0.004))
+rigid(sash, "hips")
+parts.append(sash)
+bow = [ellipsoid((0, 1.04, 0.118), (0.035, 0.04, 0.03))]
+for sx in (-1, 1):
+    bow.append(ellipsoid((sx * 0.1, 1.06, 0.125), (0.085, 0.06, 0.028)).turn((sx * 0.02, 1.04, 0.12), (0, 0, 1), sx * 18))
+    bow.append(tube([((sx * 0.02, 1.02, 0.125), 0.03, 0.012), ((sx * 0.06, 0.86, 0.15), 0.045, 0.01), ((sx * 0.08, 0.74, 0.17), 0.05, 0.008)], sides=10))
+bob = clay("bow", bow, voxel=0.005, smooth=3, faces=900)
+uv_by(bob, lambda c, n, p, st: at.uv("gold", 0.5, (p[1] - 0.72) / 0.42))
+rigid(bob, "hips")
+parts.append(bob)
+for side, piece in sleeves:
+    ob = to_object(f"sleeve-{side}", piece)
+    uv_by(ob, lambda c, n, p, st: at.uv("skirt", 0.5, 0.02) if st[1] > 1.5 else at.uv("sleeve", st[0], st[1], pad=0.004))
+    names = [f"sh-{side}", f"el-{side}"]
+    bind(ob, names, rig.weights(coords(ob), names, power=3))
+    parts.append(ob)
+
+arm = rig.build()
+ob = finish("mira", parts, arm, mat, args[0])
+if len(args) > 1:
+    d = args[1]
+    hide = {"lid-l": 0.02, "lid-r": 0.02}
+    pose(arm, scales=hide)
+    preview(f"{d}/mira-front.png", (0, 1.1, -3.6), (0, 0.9, 0))
+    preview(f"{d}/mira-face.png", (0.0, 1.56, -0.7), (0, 1.55, 0))
+    preview(f"{d}/mira-side.png", (0.75, 1.6, -0.15), (0, 1.54, 0))
+    preview(f"{d}/mira-back.png", (-1.2, 1.5, 2.2), (0, 1.15, 0))
+    pose(arm, turns={"sh-l": ((0, 0, 1), 40), "sh-r": ((1, 0, 0), 60)}, scales=hide)
+    preview(f"{d}/mira-pose.png", (-1.2, 1.3, -2.6), (0, 1.1, 0))

@@ -1,0 +1,14 @@
+# Authored so the render hooks can depend on this crate (render/Cargo.toml).
+# ../.shells is generated: `bun exact.mjs shells` writes it, as any bake does.
+[package]
+name = "frost-summon-logic"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+workspace = "../.shells"
+
+[dependencies]
+exact-game.workspace = true
+
+[dev-dependencies]
+exact-game-bake.workspace = true

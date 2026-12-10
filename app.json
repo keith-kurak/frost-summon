@@ -1,0 +1,19 @@
+{
+  "app": {
+    "name": "Frost Summon",
+    "id": "com.exact.frost-summon"
+  },
+  "game": {
+    "render": {
+      "crate": "frost-summon-render",
+      "hooks": "Passes",
+      "shaders": "shaders::SHADERS"
+    },
+    "assets": true
+  },
+  "gpu": {
+    "shaderRoots": [
+      "render/shaders"
+    ]
+  }
+}

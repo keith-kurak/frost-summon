@@ -6,7 +6,7 @@ import bpy
 from lib import *
 from parts import head_pieces, arm_pieces, mitten, skull_z
 from donor import donor_body, slim_neck
-from face import sculpted_head, eyeball, lid_patch
+from face import sculpted_head, eyeball, lid_patch, tuck_nape
 
 args = sys.argv[sys.argv.index("--") + 1:]
 reset()
@@ -22,6 +22,7 @@ LOCKS = 7
 # ------------------------------------------------------------ head
 # The head comes first: the face paint, the eyes and the lids follow its features.
 head, marks = sculpted_head("head", HEAD, HW, HH, HD, eye_open=1.42, eye_wide=1.1, soften=0.7, nose=0.9, nose_wide=0.85, lips=1.6, smooth=3)
+tuck_nape(head)
 
 # ------------------------------------------------------------ texture
 at = Atlas(2048)
@@ -165,7 +166,8 @@ for side, sx in (("l", -1), ("r", 1)):
 
         def finger(name, a, long, thick, cuts=(0.46, 0.76), base=1.0):
             """A finger from `a` down: its skin and the weights of its joints."""
-            ts = [-0.12, 0.0, 0.22, 0.42, 0.46, 0.5, 0.73, 0.76, 0.79, 0.93, 1.0]
+            # A thick root gets a round end, not a point.
+            ts = ([-0.12, -0.1, -0.06] if base > 1 else [-0.12]) + [0.0, 0.22, 0.42, 0.46, 0.5, 0.73, 0.76, 0.79, 0.93, 1.0]
             rings = []
             for t in ts:
                 knuckle = max(math.exp(-((t - c) / 0.05) ** 2) for c in cuts + (0.0,))
@@ -177,7 +179,7 @@ for side, sx in (("l", -1), ("r", 1)):
                 if t > 0.9:
                     r *= max(0.12, math.sqrt(max(0.0, 1 - ((t - 0.9) / 0.1) ** 2)))
                 rings.append((a - (0, long * t, 0), r, r * 0.92))
-            piece = tube(rings, sides=6)
+            piece = tube(rings, sides=10 if base > 1 else 6)
             t = (a[1] - piece.verts[:, 1]) / long
             names = [name] + [f"{name}-{i + 2}" for i in range(len(cuts))]
             w = np.zeros((len(t), len(names)))
@@ -202,7 +204,7 @@ for side, sx in (("l", -1), ("r", 1)):
                     above = n
         # The thumb starts near the wrist, with a thick ball that joins it to the palm.
         a = W + (-0.03, -0.016, -0.012)
-        piece, names, w, joints = finger("thumb", a, 0.1, 0.0128, cuts=(0.62,), base=1.7)
+        piece, names, w, joints = finger("thumb", a, 0.1, 0.0128, cuts=(0.62,), base=1.5)
         made.append((piece, names, w))
         above = "hand-l"
         for n, (h, t) in zip(names, zip(joints[:-1], joints[1:])):

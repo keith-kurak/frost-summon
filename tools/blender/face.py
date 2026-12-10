@@ -8,6 +8,7 @@ openings an inner rim and subdivides it. It also reports where the features ende
 so the face paint, the eyeballs and the lids can be put in the same places.
 """
 import os, math
+import math
 import bpy, bmesh
 import numpy as np
 from mathutils import Vector
@@ -37,6 +38,21 @@ def _loops(bm):
     return out
 
 
+def tuck_nape(ob, radius=0.046, rise=0.06, front=-0.045):
+    """Draws the underside of the head, behind the chin, in to the neck's width, so
+    the back of the jaw runs into the neck with no ledge."""
+    cos = [G(v.co) for v in ob.data.vertices]
+    low = min(p[1] for p in cos)
+    for v, p in zip(ob.data.vertices, cos):
+        k = min(1.0, max(0.0, (low + rise - p[1]) / rise))
+        k = k * k * (3 - 2 * k) * min(1.0, max(0.0, (p[2] - front) / 0.04))
+        r = math.hypot(p[0], p[2])
+        if k > 0 and r > radius:
+            f = 1 + (radius / r - 1) * k
+            v.co = B((p[0] * f, p[1], p[2] * f))
+    ob.data.update()
+
+
 def sculpted_head(name, c, w, h, d, eye_open=1.35, eye_wide=1.0, full=0.0, nose=1.0, nose_wide=1.0, lips=1.0, soften=0.0, smooth=0, levels=0):
     """Returns (object, marks). The head box is centred on c: w wide, h high, d deep.
 
@@ -60,9 +76,10 @@ def sculpted_head(name, c, w, h, d, eye_open=1.35, eye_wide=1.0, full=0.0, nose=
     bm = bmesh.new()
     bm.from_mesh(me)
     bm.transform(world)
-    # Cut under the jaw: the cut rises from the chin to the nape.
+    # Cut under the jaw: the cut rises from the chin to the nape. It keeps the top of
+    # the neck on the head, so the jaw runs into the neck with no step behind it.
     def below(p):
-        return p.z < 6.74 + 0.22 * max(0.0, min(1.0, (p.y + 0.1) / 0.45))
+        return p.z < 6.67 + 0.13 * max(0.0, min(1.0, (p.y + 0.1) / 0.45))
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if below(v.co)], context='VERTS')
     # Donor axes (x, y front is negative, z up) to head units: x across, y up, z front negative.
     S = SRC

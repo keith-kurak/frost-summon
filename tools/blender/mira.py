@@ -6,7 +6,7 @@ import bpy
 from lib import *
 from parts import head_pieces, arm_pieces, mitten, skull_z
 from donor import donor_body, slim_neck
-from face import sculpted_head, eyeball, lid_patch
+from face import sculpted_head, eyeball, lid_patch, tuck_nape
 
 args = sys.argv[sys.argv.index("--") + 1:]
 reset()
@@ -25,6 +25,7 @@ SPAN = 0.34
 # ------------------------------------------------------------ head
 # The head comes first: the face paint, the eyes and the lids follow its features.
 head, marks = sculpted_head("head", HEAD, HW, HH, HD, eye_open=1.42, eye_wide=1.12, full=0.6, soften=1.0, nose=0.8, nose_wide=0.85, lips=1.8, smooth=3)
+tuck_nape(head)
 
 # ------------------------------------------------------------ texture
 at = Atlas(2048)

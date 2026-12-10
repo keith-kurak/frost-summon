@@ -124,9 +124,9 @@ for side, sx in (("l", -1), ("r", 1)):
     hand = mitten(sx, W)
     # The sleeve widens to a deep cuff that hangs behind the wrist.
     # It starts on the upper arm and leaves the shoulder bare.
-    rings = [(S + (0, -0.095, 0), 0.05, 0.05), (S + (0, -0.1, 0), 0.058, 0.06), (S + (0, -0.13, 0.002), 0.064, 0.07), (S + (0, -0.2, 0.008), 0.072, 0.086), (S + (0, -0.28, 0.02), 0.08, 0.11), (S + (0, -0.44, 0.05), 0.086, 0.15), (S + (0, -0.53, 0.065), 0.088, 0.168)]
+    rings = [(S + (0, -0.095, 0), 0.05, 0.05), (S + (0, -0.1, 0), 0.058, 0.06), (S + (0, -0.13, 0.002), 0.064, 0.07), (S + (0, -0.2, 0.012), 0.072, 0.09), (S + (0, -0.28, 0.035), 0.08, 0.125), (S + (0, -0.36, 0.065), 0.084, 0.162), (S + (0, -0.44, 0.1), 0.086, 0.2), (S + (0, -0.53, 0.135), 0.088, 0.235)]
     sleeve = tube(rings, sides=28, power=2.3)
-    hole = tube([(rings[-1][0] + (0, -0.002, 0), 0.07, 0.14), (rings[-1][0] + (0, 0.1, -0.02), 0.05, 0.08)], sides=20, cap=True)
+    hole = tube([(rings[-1][0] + (0, -0.002, 0), 0.07, 0.205), (rings[-1][0] + (0, 0.1, -0.03), 0.05, 0.12)], sides=20, cap=True)
     hole.st[:, 1] = 2.0
     turn = 45 * sx
     for p in arm + hand + [sleeve, hole]:
@@ -137,7 +137,9 @@ for side, sx in (("l", -1), ("r", 1)):
     rig.bone(f"sh-{side}", S, E, "chest", 0.06, sx)
     rig.bone(f"el-{side}", E, W, f"sh-{side}", 0.05, sx)
     rig.bone(f"hand-{side}", W, W - (0, 0.12, 0), f"el-{side}", 0.05, sx)
-    rig.turn([f"sh-{side}", f"el-{side}", f"hand-{side}"], S, (0, 0, 1), turn)
+    # The sleeve below the elbow turns round the forearm on its own bone, so its deep side can hang down.
+    rig.bone(f"cuff-{side}", E, W, f"el-{side}", 0.05, sx)
+    rig.turn([f"sh-{side}", f"el-{side}", f"hand-{side}", f"cuff-{side}"], S, (0, 0, 1), turn)
 rig.bone("tail-0", (0, 1.46, 0.11), (0, 1.25, 0.15), "head", 0.06)
 rig.bone("tail-1", (0, 1.25, 0.15), (0, 1.0, 0.17), "tail-0", 0.06)
 EX, EY = face["eye"][0], face["eye"][1]
@@ -238,7 +240,9 @@ for k in range(n):
     rings.append(((0, y, 0.01 * t), wide, deep))
 skirt = to_object("skirt", tube(rings, sides=84, shape=lambda k, s: 1 + 0.045 * min(1, k / 3) * math.cos(2 * math.pi * 14 * s)))
 uv_by(skirt, lambda c, n, p, st: at.uv("skirt", st[0], 1 - st[1], pad=0.004))
-rigid(skirt, "hips")
+skirt_bones(rig, 0.95, 0.5, 0.03, (0.14, 0.27, 0.39))
+names, w = skirt_weights(coords(skirt), 0.95, 0.5)
+bind(skirt, ["hips"] + names[1:], w)
 parts.append(skirt)
 sash = to_object("sash", tube([((0, 0.95, 0), 0.166, 0.122), ((0, 0.975, 0), 0.158, 0.115), ((0, 1.03, 0), 0.142, 0.103), ((0, 1.085, 0), 0.147, 0.106), ((0, 1.1, 0), 0.14, 0.1)], sides=28, power=2.3))
 uv_by(sash, lambda c, n, p, st: at.uv("sash", st[0], st[1], pad=0.004))
@@ -258,7 +262,7 @@ for side, piece in sleeves:
     ob = to_object(f"sleeve-{side}", piece)
     uv_by(ob, lambda c, n, p, st: at.uv("skirt", 0.5, 0.02) if st[1] > 1.5 else at.uv("sleeve", st[0], st[1], pad=0.004))
     names = [f"sh-{side}", f"el-{side}"]
-    bind(ob, names, rig.weights(coords(ob), names, power=3))
+    bind(ob, [f"sh-{side}", f"cuff-{side}"], rig.weights(coords(ob), names, power=3))
     parts.append(ob)
 
 arm = rig.build()

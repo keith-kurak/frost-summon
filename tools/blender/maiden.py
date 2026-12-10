@@ -325,11 +325,15 @@ for k in range(n):
     t = k / (n - 1)
     half, z0, z1 = girth(body, max(1.05 - 0.93 * t, 0.95))
     rings.append(((0, 1.05 - 0.93 * t, (z0 + z1) / 2 * (1 - t) + 0.012 * t), max(half + 0.01, 0.15 + 0.118 * t ** 0.9), max((z1 - z0) / 2 + 0.01, 0.105 + 0.133 * t ** 0.9)))
-vob = to_object("skirt", tube(rings, sides=60, shape=lambda k, s: 1 + 0.035 * min(1, max(0, k - 2) / 4) * math.cos(2 * math.pi * 10 * s)))
+vob = to_object("skirt", tube(rings, sides=96, shape=lambda k, s: 1 + min(1, max(0, k - 2) / 5) * (0.04 * math.cos(2 * math.pi * 10 * s) + 0.022 * math.cos(2 * math.pi * 23 * s + 1.3) + 0.03 * math.cos(2 * math.pi * 3 * s + 0.7))))
 uv_by(vob, lambda c, n, p, st: at.uv("veil", st[0], 1 - st[1], pad=0.004))
-ys = coords(vob)[:, 1]
-k = np.clip((ys - 1.06) / 0.1, 0, 1)
-bind(vob, ["hips", "spine"], np.stack([1 - k, k], axis=1))
+# The waist follows the spine and the hips; below it the strips of the skirt swing.
+skirt_bones(rig, 1.0, 0.56, 0.12, (0.13, 0.2, 0.27))
+co = coords(vob)
+names, w = skirt_weights(co, 1.02, 0.56)
+k = np.clip((co[:, 1] - 1.06) / 0.1, 0, 1)
+w = np.concatenate([(w[:, 0] * (1 - k))[:, None], (w[:, 0] * k)[:, None], w[:, 1:]], axis=1)
+bind(vob, ["hips", "spine"] + names[1:], w)
 parts.append(vob)
 
 arm = rig.build()

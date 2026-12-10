@@ -655,6 +655,42 @@ def bind(ob, names, w):
             g.add([int(i)], float(w[i, k]), 'REPLACE')
 
 
+PANELS = 8
+
+
+def skirt_bones(rig, top, mid, hem, radii, parent="hips"):
+    """Two bones for each of the PANELS strips of a skirt, so it can swing and flare.
+    radii: the skirt's radius at the top, the middle and the hem."""
+    for i in range(PANELS):
+        a = 2 * math.pi * i / PANELS
+        o = np.array((math.sin(a), 0.0, math.cos(a)))
+        p0, p1, p2 = o * radii[0] + (0, top, 0), o * radii[1] + (0, mid, 0), o * radii[2] + (0, hem, 0)
+        rig.bone(f"skirt-{i}", p0, p1, parent, 0.1)
+        rig.bone(f"skirt-{i}-b", p1, p2, f"skirt-{i}", 0.1)
+
+
+def skirt_weights(co, top, mid, soft=0.14):
+    """(names, weights) for a skirt's vertices: column 0 is what is left for the
+    waist, then each strip's upper and lower bone. A vertex follows its two nearest
+    strips, the upper bones below `top` and the lower ones below `mid`."""
+    names = ["waist"] + [n for i in range(PANELS) for n in (f"skirt-{i}", f"skirt-{i}-b")]
+    w = np.zeros((len(co), len(names)))
+    def ease(x):
+        x = np.clip(x, 0, 1)
+        return x * x * (3 - 2 * x)
+    k1 = ease((top - co[:, 1]) / soft)
+    k2 = ease((mid + soft / 2 - co[:, 1]) / soft)
+    ang = np.arctan2(co[:, 0], co[:, 2])
+    step = 2 * math.pi / PANELS
+    w[:, 0] = 1 - k1
+    for i in range(PANELS):
+        d = np.abs((ang - i * step + math.pi) % (2 * math.pi) - math.pi)
+        near = ease(1 - d / step)
+        w[:, 1 + 2 * i] = near * k1 * (1 - k2)
+        w[:, 2 + 2 * i] = near * k1 * k2
+    return names, w / w.sum(axis=1, keepdims=True)
+
+
 def rigid(ob, name):
     g = ob.vertex_groups.new(name=name)
     g.add(list(range(len(ob.data.vertices))), 1.0, 'REPLACE')

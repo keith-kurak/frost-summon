@@ -274,6 +274,10 @@ struct Look {
     /// Degrees her right elbow bends, and degrees she bends forward at the waist.
     elbow_r: f32,
     bow: f32,
+    /// How far her skirt flares out, 0 to 1.
+    skirt: f32,
+    /// The same for the caller's skirt.
+    caller_skirt: f32,
     /// How far her left hand has come up to her nose, 0 to 1.
     touch: f32,
     eyes_open: bool,
@@ -343,6 +347,8 @@ impl Look {
             touch: 0.0,
             elbow_r: 10.0,
             bow: 0.0,
+            skirt: 0.0,
+            caller_skirt: 0.0,
             eyes_open: true,
             crest: 0.3,
             worn_cloak: false,
@@ -434,6 +440,8 @@ fn summon(t: f32, time: f32) -> Look {
         .slerp(Quat::IDENTITY, up.max(plant));
     l.staff_glow = k(t, 5.8, 7.5) * (1.0 - k(t, 9.0, 10.5));
     l.circle = pop(t, 1.5, 2.3) * (1.0 - k(t, 8.4, 9.2));
+    // The circle's wind lifts her skirt a little.
+    l.caller_skirt = 0.35 * k(t, 1.5, 2.6) * (1.0 - k(t, 8.4, 9.6));
     l.circle_spot = pop(t, 6.8, 7.6) * (1.0 - k(t, 8.4, 9.0));
 
     // The ice: the middle crystal, then the six around it.
@@ -455,6 +463,8 @@ fn summon(t: f32, time: f32) -> Look {
         90.0
     };
     l.spirit_lean = 12.0 * (1.0 - k(t, 15.6, 16.6));
+    // The skirt billows on the way down and settles when she lands.
+    l.skirt = 0.55 * (1.0 - k(t, 15.8, 17.2));
     l.worn_cloak = t < 23.2;
     l.eyes_open = t >= 20.2;
     l.crest = mix(0.15, 0.6, k(t, 22.0, 22.6));
@@ -635,6 +645,9 @@ fn overdrive(t: f32, time: f32) -> Look {
     l.head_tilt += 20.0 * over + 12.0 * thrust;
     l.crest = mix(0.3, 1.0, k(t, 3.3, 4.0)) * mix(1.0, 0.45, k(t, 16.5, 17.5));
     l.spirit_yaw = 90.0 + 360.0 * k(t, 4.8, 6.4) + 360.0 * k(t, 6.8, 9.2);
+    // Each spin throws the skirt out; it falls back as the spin slows.
+    let (a, b) = (seg(t, 4.8, 6.6), seg(t, 6.8, 9.5));
+    l.skirt = (0.9 * 4.0 * a * (1.0 - a)).max(0.7 * 4.0 * b * (1.0 - b));
 
     // The sphere round her, the ring above it and the light in her hand.
     l.bubble = pop(t, 6.6, 7.8) * (1.0 - k(t, 12.7, 13.0));
@@ -839,6 +852,20 @@ fn look(scene: u32, t: f32, time: f32) -> Look {
 const ARM: (f32, f32) = (0.28, 0.33);
 const GRIP: f32 = -0.12;
 /// The models' arms rest raised by 45 degrees; the code poses them as hanging.
+/// Poses a skirt's eight strips: a slow sway, `flare` (0 to 1) outward, and `hang`
+/// to keep it falling straight when the figure leans.
+fn skirt_pose(p: &mut rig::Posing, time: f32, flare: f32, hang: Quat) {
+    for i in 0..8 {
+        let a = i as f32 * std::f32::consts::TAU / 8.0;
+        // Turning about this axis swings the strip outward.
+        let axis = v(-math::cos(a), 0.0, math::sin(a));
+        let sway = math::sin(time * 1.3 + i as f32 * 0.8) * 1.2 + math::sin(time * 2.1 + i as f32 * 2.3) * 0.6;
+        let ripple = math::sin(time * 5.0 + i as f32 * 1.7) * 3.0 * flare;
+        p.turn(&format!("skirt-{i}"), hang * Quat::from_axis_angle(axis, deg(sway + 20.0 * flare + ripple)));
+        p.turn(&format!("skirt-{i}-b"), Quat::from_axis_angle(axis, deg(sway * 1.5 + 12.0 * flare - ripple)));
+    }
+}
+
 const ARMS_DOWN: [(&str, Quat); 2] = [
     ("sh-l", Quat::from_xyzw(0.0, 0.0, 0.382_683_43, 0.923_879_5)),
     ("sh-r", Quat::from_xyzw(0.0, 0.0, -0.382_683_43, 0.923_879_5)),
@@ -977,6 +1004,7 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         let grip = l.staff_at + l.staff_turn * v(0.0, GRIP, 0.0);
         let (shoulder, elbow, hand) = rig::reach(p.place("sh-r"), grip, ARM.0, ARM.1);
         staff_at += hand - grip;
+        let arm_r = shoulder * elbow;
         p.turn("sh-r", shoulder);
         p.turn("el-r", elbow);
         p.turn("sh-l", l.caller_arm_l);
@@ -984,6 +1012,14 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         let root = ry(l.caller_yaw);
         let (elbow, hand) = (CALLER + root * p.place("el-l"), CALLER + root * p.place("hand-l"));
         forearm = Some(((elbow + hand) / 2.0 + v(0.0, 0.05, 0.0), (hand - elbow).normalize_or(Vec3::X)));
+        skirt_pose(&mut p, time, l.caller_skirt, Quat::IDENTITY);
+        // Each sleeve turns round its forearm so that its deep side hangs toward the ground.
+        for (cuff, arm) in [("cuff-r", arm_r), ("cuff-l", l.caller_arm_l * rx(l.caller_elbow_l))] {
+            let down = (root * arm).inverse() * -Vec3::Y;
+            let flat = Vec2::new(down.x, down.z).length();
+            let twist = math::atan2(down.x, down.z) * k(flat, 0.15, 0.6);
+            p.turn(cuff, Quat::from_rotation_y(twist) * rx(math::sin(time * 1.4) * 1.5));
+        }
         p.turn("tail-0", rx(math::sin(time * 1.1) * 2.0));
         p.turn("tail-1", rx(math::sin(time * 1.1 - 0.8) * 3.0));
         for lid in ["lid-l", "lid-r"] {
@@ -1087,6 +1123,7 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         p.turn("thumb-2", rx(12.0));
         p.turn("sh-r", l.shoulder_r);
         p.turn("el-r", rx(l.elbow_r));
+        skirt_pose(&mut p, time, l.skirt, rx(l.spirit_lean * 0.8));
         p.turn("spine", rx(-l.bow * 0.55));
         p.turn("chest", rx(-l.bow * 0.45));
         let root = ry(l.spirit_yaw) * rx(-l.spirit_lean);

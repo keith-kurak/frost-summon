@@ -717,7 +717,9 @@ fn overdrive(t: f32, time: f32) -> Look {
         .max(0.55 * thrust * (1.0 - follow))
         .max(0.5 * past(t, 6.35).abs())
         .max(0.5 * past(t, 9.15).abs());
-    l.bow = 19.0 * thrust * (1.0 - 0.35 * follow) - 13.0 * wind + 9.0 * past(t, 12.85) * (1.0 - k(t, 16.5, 17.5)) - 6.0 * lips + 5.0 * hold;
+    // She leans forward into the breath, and farther as she blows.
+    let blow = k(t, 1.9, 2.3) * (1.0 - k(t, 2.95, 3.25));
+    l.bow = 19.0 * thrust * (1.0 - 0.35 * follow) - 13.0 * wind + 9.0 * past(t, 12.85) * (1.0 - k(t, 16.5, 17.5)) + 9.0 * lips + 8.0 * blow + 5.0 * hold;
     l.hand = HAND_OPEN
         .to(HAND_BREATH, lips)
         .to(HAND_PINCH, k(t, 19.3, 19.8) * (1.0 - k(t, 22.0, 23.0)))
@@ -729,7 +731,8 @@ fn overdrive(t: f32, time: f32) -> Look {
         l.snap_ring = Some(t - SNAP);
     }
     l.eyes_open = !(1.0..3.2).contains(&t) && !(17.0..18.2).contains(&t);
-    l.head_tilt = 24.0 * k(t, 0.9, 1.7) * (1.0 - k(t, 2.9, 3.3));
+    // Her chin comes up a little from the lean, so her face is level over the palm.
+    l.head_tilt = 7.0 * k(t, 0.9, 1.7) * (1.0 - k(t, 2.9, 3.3));
     l.touch = lips;
     // Her lips part while she blows.
     l.mouth = k(t, 1.9, 2.1) * (1.0 - k(t, 2.95, 3.15));
@@ -756,14 +759,14 @@ fn overdrive(t: f32, time: f32) -> Look {
     for (i, mote) in l.motes.iter_mut().enumerate() {
         let f = i as f32;
         if (2.1..3.1).contains(&t) && i < 4 {
-            // Her breath, off the fingers.
+            // Her breath, off the palm that she holds out before her lips.
             let age = t - 2.1 - f * 0.1;
             if age > 0.0 {
                 *mote = Some(
                     head + v(
-                        -0.2 - age * 0.9,
-                        -0.08 + age * 0.12 * (f - 1.5),
-                        0.1 + 0.04 * f,
+                        -0.34 - age * 0.9,
+                        -0.15 + age * (0.05 + 0.1 * (f - 1.5)),
+                        -0.03 + 0.02 * f + age * 0.06 * (f - 1.5),
                     ),
                 );
             }
@@ -829,8 +832,9 @@ fn overdrive(t: f32, time: f32) -> Look {
         // Her face, eyes shut: the hand comes to her lips.
         let u = seg(t, 1.0, 3.0);
         l.shot = 22;
-        l.eye = head + v(mix(-0.95, -1.05, u), -0.12, 0.8);
-        l.aim = head + v(-0.08, -0.06, 0.0);
+        // Level with her face: a camera below it made her look as if she leaned back.
+        l.eye = head + v(mix(-0.95, -1.05, u), 0.03, 0.8);
+        l.aim = head + v(-0.12, -0.07, -0.06);
         l.fov = 28.0;
     } else if t < 4.5 {
         // From behind her round to the front: the arms go wide.

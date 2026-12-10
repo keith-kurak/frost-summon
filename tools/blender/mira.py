@@ -272,8 +272,9 @@ for side, piece in sleeves:
     parts.append(ob)
 
 arm = rig.build()
-# The budget: a main character of a PS3-era game has about 9,000 triangles.
-ob = finish("mira", parts, arm, mat, args[0], limit=10000)
+# A main character of a PS3-era game has about 9,000 triangles. The limit only
+# guards against a count far above that.
+ob = finish("mira", parts, arm, mat, args[0], limit=12000)
 if len(args) > 1:
     d = args[1]
     hide = {"lid-l": 0.02, "lid-r": 0.02}

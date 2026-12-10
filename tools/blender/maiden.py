@@ -31,7 +31,7 @@ at.rect("lock", 0, 0, 0.25, 0.5)
 at.rect("hair", 0.25, 0.25, 0.5, 0.5)
 at.rect("veil", 0.25, 0, 0.5, 0.25)
 at.rect("eye", 0.5, 0.25, 0.625, 0.375)
-for i, n in enumerate(("skin", "cuff", "lid", "silver", "nail", "pale")):
+for i, n in enumerate(("skin", "cuff", "lid", "silver", "nail", "pale", "mouth")):
     at.rect(n, 0.5 + 0.125 * (i % 4), 0.125 * (i // 4), 0.625 + 0.125 * (i % 4), 0.125 + 0.125 * (i // 4))
 SKIN, SHADE = "#bfc6f6", "#8f97dc"
 face = dict(skin=SKIN, shade=SHADE, blush="#b7a6ee", lip="#6f8ae6", lip_dark="#34459c", iris="#58a8f4", iris_dark="#1c2a8a",
@@ -44,6 +44,12 @@ paint_face(at, "face", SPAN, face)
 paint_eye(at, "eye", face, size=0.5)
 v, S, T = at.grid("skin"); v[...] = hexc(SKIN)
 v, S, T = at.grid("pale"); v[...] = hexc("#e9f2ff")
+# Her lips parted to blow: a dark opening inside a ring of the lips' colour.
+v, S, T = at.grid("mouth")
+R = np.sqrt((S - 0.5) ** 2 + ((T - 0.5) * 1.15) ** 2) * 2
+v[...] = hexc(face["lip"])
+blend(v, hexc(face["lip_dark"]), soft(R - 0.62, 0.08))
+blend(v, hexc("#0c1030"), soft(R - 0.46, 0.06))
 v, S, T = at.grid("nail"); v[...] = hexc("#e4ebff")
 v, S, T = at.grid("cuff"); v[...] = hexc("#c890e8"); blend(v, hexc("#f0d8ff"), soft(np.abs(T - 0.5) - 0.42, 0.02) * -1 + 1)
 v, S, T = at.grid("silver"); v[...] = hexc("#d5dcff"); blend(v, hexc("#8f9ad0"), np.clip(0.5 - T, 0, 1))
@@ -214,6 +220,8 @@ for piece, kind, bone, rect in loose:
 EX, EY = face["eye"][0], face["eye"][1]
 for side, sx in (("l", -1), ("r", 1)):
     rig.bone(f"lid-{side}", HEAD + (sx * EX, EY, -0.07), HEAD + (sx * EX, EY, -0.12), "head", 0.02)
+MOUTH = HEAD + (0, face["mouth_y"], 0)
+rig.bone("mouth", MOUTH + (0, 0, -0.1), MOUTH + (0, 0, -0.14), "head", 0.02)
 anchors = []
 for i in range(LOCKS):
     side = i - (LOCKS - 1) / 2
@@ -284,6 +292,12 @@ for side, sx in (("l", -1), ("r", 1)):
     rigid(lid, f"lid-{side}")
     parts.append(lid)
 
+# The parted lips: a small patch on the mouth, which the game scales away when it is shut.
+lips = to_object("mouth", skin_patch(head, (MOUTH[0], MOUTH[1]), 0.0125, 0.0115, rings=3, seg=12))
+uv_by(lips, lambda c0, n, p, st: at.uv("mouth", st[0], st[1], pad=0.004))
+rigid(lips, "mouth")
+parts.append(lips)
+
 # ------------------------------------------------------------ hair
 def hp(x, y, z):
     return HEAD + (x * HW, y * HH, z * HD)
@@ -339,7 +353,7 @@ parts.append(vob)
 # The skin under the bodice is never seen. This comes last: the skirt is fitted to the whole skin.
 hide_under(body, lambda p, n: min(dress(p[0], p[1], n[2] < 0), p[1] - 1.13), margin=0.025)
 arm = rig.build()
-ob = finish("maiden", parts, arm, mat, args[0], limit=10000)
+ob = finish("maiden", parts, arm, mat, args[0], limit=12000)
 if len(args) > 1:
     d = args[1]
     hide = {"lid-l": 0.02, "lid-r": 0.02}

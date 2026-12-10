@@ -217,12 +217,12 @@ const HAND_OPEN: Hand = Hand {
     rest: 14.0,
     thumb: Vec3::new(-0.5, -0.8, -0.3),
 };
-/// Two fingers up for the breath, the others folded.
+/// For the breath: the hand flat and a little cupped, palm up, under her lips.
 const HAND_BREATH: Hand = Hand {
-    index: 6.0,
-    middle: 14.0,
-    rest: 120.0,
-    thumb: Vec3::new(0.1, -0.95, -0.25),
+    index: 13.0,
+    middle: 17.0,
+    rest: 24.0,
+    thumb: Vec3::new(-0.38, -0.9, -0.22),
 };
 /// Thumb against the middle finger, ready to snap.
 const HAND_PINCH: Hand = Hand {
@@ -322,6 +322,8 @@ struct Look {
     /// and where her arms were a moment ago. `look` fills these in.
     spin: f32,
     fall: f32,
+    /// How far her lips are parted, 0 to 1.
+    mouth: f32,
     /// How far her lids are down when her eyes are open, 0 to 1, and whether she blinks.
     shut: f32,
     blinks: bool,
@@ -399,6 +401,7 @@ impl Look {
             haze_light: SPOT,
             spin: 0.0,
             fall: 0.0,
+            mouth: 0.0,
             shut: 0.0,
             blinks: true,
             twist: 0.0,
@@ -671,10 +674,10 @@ fn overdrive(t: f32, time: f32) -> Look {
         .slerp(rx(176.0), over)
         .slerp(rz(15.0) * rx(80.0), hold)
         .slerp(rz(-42.0) * rx(30.0), wind)
-        .slerp(rx(118.0), thrust)
-        .slerp(rz(-9.0) * rx(92.0), follow)
+        .slerp(rz(-7.0) * rx(101.0), thrust)
+        .slerp(rz(-9.0) * rx(84.0), follow)
         .slerp(rx(74.0), reach);
-    l.elbow_l = [(150.0, lips), (34.0, sweep), (20.0, wide), (108.0, fold), (95.0, cross), (40.0, unfold), (9.0, over), (70.0, hold), (118.0, wind), (4.0, thrust), (16.0, follow)]
+    l.elbow_l = [(150.0, lips), (34.0, sweep), (20.0, wide), (108.0, fold), (95.0, cross), (40.0, unfold), (9.0, over), (70.0, hold), (118.0, wind), (11.0, thrust), (18.0, follow)]
         .into_iter()
         .fold(12.0, |at, (to, part)| mix(at, to, part));
     // The snap: the hand is held up, pinched; then the wrist drops and the arm
@@ -691,7 +694,7 @@ fn overdrive(t: f32, time: f32) -> Look {
         .slerp(rx(22.0), follow)
         .slerp(ry(-30.0) * rx(mix(42.0, -22.0, flick)), reach);
     l.shoulder_r = rz(10.0)
-        .slerp(rz(-16.0) * rx(30.0), lips)
+        .slerp(rz(-10.0) * rx(16.0), lips)
         .slerp(rz(84.0) * rx(-9.0), wide)
         .slerp(rz(26.0) * rx(40.0), fold)
         .slerp(rz(-40.0) * rx(50.0), cross)
@@ -699,22 +702,22 @@ fn overdrive(t: f32, time: f32) -> Look {
         .slerp(rz(150.0) * ry(-90.0), over)
         .slerp(rz(22.0) * rx(46.0), hold)
         .slerp(rz(10.0) * rx(72.0), wind)
-        .slerp(rz(30.0) * rx(-55.0), thrust)
-        .slerp(rz(22.0) * rx(-18.0), follow)
+        .slerp(rz(24.0) * rx(-24.0), thrust)
+        .slerp(rz(18.0) * rx(-10.0), follow)
         .slerp(rz(17.0) * rx(-12.0), reach);
-    l.elbow_r = [(82.0, lips), (30.0, wide), (108.0, fold), (100.0, cross), (36.0, unfold), (85.0, over), (78.0, hold), (26.0, wind), (25.0, thrust), (18.0, follow), (36.0, reach)]
+    l.elbow_r = [(50.0, lips), (30.0, wide), (108.0, fold), (100.0, cross), (36.0, unfold), (85.0, over), (78.0, hold), (26.0, wind), (42.0, thrust), (26.0, follow), (36.0, reach)]
         .into_iter()
         .fold(10.0, |at, (to, part)| mix(at, to, part));
     // Her whole body is in it: she sinks before a spin and the throw, turns her
     // shoulder back for the throw and through with it, and bows after it.
-    l.twist = -24.0 * wind + 20.0 * thrust * (1.0 - 0.6 * follow) + 10.0 * sweep - 8.0 * lips + 7.0 * reach;
+    l.twist = -24.0 * wind + 30.0 * thrust * (1.0 - 0.6 * follow) + 10.0 * sweep - 8.0 * lips + 7.0 * reach;
     l.dip = (k(t, 4.3, 4.8) * (1.0 - k(t, 4.8, 5.3)))
         .max(0.6 * k(t, 6.5, 6.8) * (1.0 - k(t, 6.8, 7.3)))
         .max(wind)
         .max(0.55 * thrust * (1.0 - follow))
         .max(0.5 * past(t, 6.35).abs())
         .max(0.5 * past(t, 9.15).abs());
-    l.bow = 30.0 * thrust * (1.0 - 0.35 * follow) - 13.0 * wind + 9.0 * past(t, 12.85) * (1.0 - k(t, 16.5, 17.5)) - 6.0 * lips + 5.0 * hold;
+    l.bow = 19.0 * thrust * (1.0 - 0.35 * follow) - 13.0 * wind + 9.0 * past(t, 12.85) * (1.0 - k(t, 16.5, 17.5)) - 6.0 * lips + 5.0 * hold;
     l.hand = HAND_OPEN
         .to(HAND_BREATH, lips)
         .to(HAND_PINCH, k(t, 19.3, 19.8) * (1.0 - k(t, 22.0, 23.0)))
@@ -728,6 +731,8 @@ fn overdrive(t: f32, time: f32) -> Look {
     l.eyes_open = !(1.0..3.2).contains(&t) && !(17.0..18.2).contains(&t);
     l.head_tilt = 24.0 * k(t, 0.9, 1.7) * (1.0 - k(t, 2.9, 3.3));
     l.touch = lips;
+    // Her lips part while she blows.
+    l.mouth = k(t, 1.9, 2.1) * (1.0 - k(t, 2.95, 3.15));
     // She looks up at her hands, down at the light she holds, and after the throw.
     l.head_tilt += 20.0 * over + 12.0 * thrust + 9.0 * wide - 15.0 * hold - 6.0 * sweep;
     l.head_yaw += 14.0 * sweep - 18.0 * wind + 10.0 * reach;
@@ -963,6 +968,9 @@ fn past(t: f32, at: f32) -> f32 {
     let age = t - at;
     if age < 0.0 { 0.0 } else { math::sin(age * 7.0) * math::exp(-age * 4.0) }
 }
+
+/// Degrees the hand rolls about its fingers so its palm is up under her lips.
+const PALM_ROLL: f32 = -90.0;
 
 /// How far her eyes are shut by a blink at `time`, 0 to 1: one every few seconds.
 fn blink(time: f32) -> f32 {
@@ -1234,6 +1242,7 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         let chest = rz(-1.4 * shift) * rx(-1.6 * breath + 1.0 * drift.y);
         p.turn("neck", ry(l.head_yaw * 0.3 + 1.5 * drift.z) * rx(l.head_tilt * 0.4 + 0.8 * breath) * rz(0.9 * shift));
         p.turn("head", ry(l.head_yaw * 0.7 + 2.5 * drift.z) * rx(l.head_tilt * 0.6 + 2.0 * drift.y) * rz(1.2 * shift + 1.5 * drift.x));
+        p.scale("mouth", Vec3::splat(mix(0.02, 1.0, l.mouth)));
         let shut = if l.eyes_open { l.shut.max(if l.blinks { blink(time) } else { 0.0 }) } else { 1.0 };
         for lid in ["lid-l", "lid-r"] {
             p.scale(lid, Vec3::splat(mix(0.02, 1.0, shut)));
@@ -1256,16 +1265,17 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         }
         let (mut shoulder, mut elbow, mut wrist) = (l.shoulder_l, rx(l.elbow_l), l.wrist_l);
         if l.touch > 0.0 {
-            // The arm reaches so the two raised fingers stop just short of her nose.
+            // The arm brings the open hand, palm up, under her lips: the wrist a
+            // little below and before her chin, the fingers pointing away from her.
             let (neck, top) = (p.place("neck"), p.place("sh-l"));
             let tip = rx(l.head_tilt);
-            let nose = neck + tip * (v(0.0, 1.72, -0.135) - neck);
+            let lips = neck + tip * (v(0.0, 1.678, -0.125) - neck);
             let upper = (p.place("el-l") - top).length();
             let fore = (p.place("hand-l") - p.place("el-l")).length();
-            let (a, b, hand) = rig::reach(top, nose + tip * v(-0.03, -0.215, -0.07), upper, fore);
+            let (a, b, _) = rig::reach(top, lips + tip * v(-0.04, -0.135, -0.055), upper, fore);
             let arm = a * b;
-            let along = (nose + tip * v(0.0, -0.04, -0.05) - hand).normalize_or(Vec3::Y);
-            let bent = arm.inverse() * Quat::from_rotation_arc(arm * -Vec3::Y, along) * arm;
+            let along = v(0.2, -0.04, -0.98).normalize();
+            let bent = arm.inverse() * Quat::from_rotation_arc(arm * -Vec3::Y, along) * arm * ry(PALM_ROLL);
             shoulder = shoulder.slerp(a, l.touch);
             elbow = elbow.slerp(b, l.touch);
             wrist = wrist.slerp(bent, l.touch);

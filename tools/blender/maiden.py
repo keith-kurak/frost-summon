@@ -163,13 +163,15 @@ for side, sx in (("l", -1), ("r", 1)):
         pieces += palm
         loose.append((join(palm), "clay", "hand-l", "skin"))
 
-        def finger(name, a, long, thick, cuts=(0.46, 0.76)):
+        def finger(name, a, long, thick, cuts=(0.46, 0.76), base=1.0):
             """A finger from `a` down: its skin and the weights of its joints."""
             ts = [-0.12, 0.0, 0.22, 0.42, 0.46, 0.5, 0.73, 0.76, 0.79, 0.93, 1.0]
             rings = []
             for t in ts:
                 knuckle = max(math.exp(-((t - c) / 0.05) ** 2) for c in cuts + (0.0,))
                 r = thick * (1.0 - 0.26 * max(t, 0)) * (1.0 + 0.09 * knuckle)
+                # A thick root, for the ball of the thumb.
+                r *= 1.0 + (base - 1.0) * min(1.0, max(0.0, 1.0 - max(t, 0) / 0.42)) ** 1.5
                 if t < 0:
                     r *= math.sqrt(max(0.04, 1 - (t / 0.125) ** 2))
                 if t > 0.9:
@@ -198,8 +200,9 @@ for side, sx in (("l", -1), ("r", 1)):
                     rig.bone(n, h, t, above, 0.02, sx)
                     arm_bones.append(n)
                     above = n
-        a = W + (-0.036, -0.04, -0.014)
-        piece, names, w, joints = finger("thumb", a, 0.078, 0.0128, cuts=(0.55,))
+        # The thumb starts near the wrist, with a thick ball that joins it to the palm.
+        a = W + (-0.03, -0.016, -0.012)
+        piece, names, w, joints = finger("thumb", a, 0.1, 0.0128, cuts=(0.62,), base=1.7)
         made.append((piece, names, w))
         above = "hand-l"
         for n, (h, t) in zip(names, zip(joints[:-1], joints[1:])):
@@ -257,7 +260,8 @@ uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
 def cloth_uv(c, n, p, st):
     return at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0))
 # Under the bodice, and a little way out from its edge, the skin stays with the chest when an arm moves.
-stays(body, ("sh-l", "sh-r", "el-l", "el-r"), "chest", lambda p: float(np.clip(0.2 - 0.8 * dress(p[0], p[1], p[2] < 0) / 0.05, 0.2, 1.0)))
+# Not on top of the shoulders: the straps go with the collar and the arm there.
+stays(body, ("sh-l", "sh-r", "el-l", "el-r"), "chest", lambda p: float(max(np.clip(0.2 - 0.8 * dress(p[0], p[1], p[2] < 0) / 0.05, 0.2, 1.0), np.clip((p[1] - 1.42) / 0.05, 0, 1))))
 # The bodice and the belt are cut from the skin, so they fit it and bend with it.
 bodice = shell("bodice", body, lambda p, n: min(dress(p[0], p[1], n[2] < 0), p[1] - 1.13), lift=0.004)
 band = shell("belt", body, lambda p, n: min(belt(p[0], p[1], n[2] < 0), 0.25 - abs(p[0])), lift=0.009)

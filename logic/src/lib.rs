@@ -731,6 +731,8 @@ fn overdrive(t: f32, time: f32) -> Look {
         l.snap_ring = Some(t - SNAP);
     }
     l.eyes_open = !(1.0..3.2).contains(&t) && !(17.0..18.2).contains(&t);
+    // Along the crest and in profile her eyes open once; no other blink in those shots.
+    l.blinks = !(17.0..21.5).contains(&t);
     // Her chin comes up a little from the lean, so her face is level over the palm.
     l.head_tilt = 7.0 * k(t, 0.9, 1.7) * (1.0 - k(t, 2.9, 3.3));
     l.touch = lips;
@@ -764,7 +766,7 @@ fn overdrive(t: f32, time: f32) -> Look {
             if age > 0.0 {
                 *mote = Some(
                     head + v(
-                        -0.34 - age * 0.9,
+                        -0.44 - age * 0.9,
                         -0.15 + age * (0.05 + 0.1 * (f - 1.5)),
                         -0.03 + 0.02 * f + age * 0.06 * (f - 1.5),
                     ),
@@ -987,7 +989,7 @@ fn frame(x: Vec3, y: Vec3) -> Quat {
 /// Which face of the hanging hand is its palm: 1 for the back (+z), -1 for the front.
 const PALM: f32 = -1.0;
 /// Where the heel of the hand is from her lips: to her right, below, ahead.
-const BREATH_AT: (f32, f32, f32) = (0.0, 0.035, 0.035);
+const BREATH_AT: (f32, f32, f32) = (0.0, 0.05, 0.13);
 
 /// How far her eyes are shut by a blink at `time`, 0 to 1: one every few seconds.
 fn blink(time: f32) -> f32 {

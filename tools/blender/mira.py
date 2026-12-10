@@ -178,7 +178,7 @@ body = donor_body("body",
     wide=0.9, arm=0.85, cut=("Head", "hand", "thigh", "shin", "foot", "toe"), shape=body_shape)
 uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
 # Under the tunic, and a little way out from its edge, the skin stays with the chest when an arm moves.
-stays(body, ("sh-l", "sh-r", "el-l", "el-r"), "chest", lambda p: float(np.clip(0.2 - 0.8 * tunic(p[0], p[1], p[2] < 0) / 0.05, 0.2, 1.0)))
+stays(body, ("sh-l", "sh-r", "el-l", "el-r"), "chest", lambda p: float(max(np.clip(0.2 - 0.8 * tunic(p[0], p[1], p[2] < 0) / 0.05, 0.2, 1.0), np.clip((p[1] - 1.29) / 0.05, 0, 1))))
 # The tunic is cut from the skin, so it fits the body and bends with it.
 shirt = shell("tunic", body, lambda p, n: min(tunic(p[0], p[1], n[2] < 0), p[1] - 1.0), lift=0.005)
 uv_by(shirt, lambda c, n, p, st: at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0)))

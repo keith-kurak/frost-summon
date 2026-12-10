@@ -176,6 +176,74 @@ def clay(name, pieces, voxel=0.008, smooth=6, faces=4000, cut=None, mirror=True,
     return ob
 
 
+def shell(name, body, inside, lift=0.005):
+    """A garment cut from `body`'s skin: the part where inside(position, normal) > 0,
+    lifted off the skin, with a rim so its edge has thickness.
+
+    The cut follows the line inside = 0, not the edges of the faces: each vertex just
+    outside slides along the mesh to that line. The shell keeps the body's weights."""
+    ob = body.copy()
+    ob.data = body.data.copy()
+    ob.name = name
+    bpy.context.collection.objects.link(ob)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.normal_update()
+    deform = bm.verts.layers.deform.verify()
+    d = {v: float(inside(G(v.co), G(v.normal))) for v in bm.verts}
+    out = {v: v.normal.copy() for v in bm.verts}
+    moves = {}
+    for v in bm.verts:
+        if d[v] > 0:
+            continue
+        best = None
+        for f in v.link_faces:
+            for o in f.verts:
+                if d[o] > 0 and (best is None or d[o] > d[best]):
+                    best = o
+        if best is not None:
+            t = min(0.95, d[v] / (d[v] - d[best]))
+            moves[v] = v.co.lerp(best.co, t)
+            # Its weights slide with it, or the edge would tear when a joint turns.
+            a, b = dict(v[deform].items()), dict(best[deform].items())
+            v[deform].clear()
+            for g in set(a) | set(b):
+                v[deform][g] = (1 - t) * a.get(g, 0.0) + t * b.get(g, 0.0)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not any(d[v] > 0 for v in f.verts)], context='FACES')
+    for v in bm.verts:
+        v.co = moves.get(v, v.co) + out[v] * lift
+    # A vertex that slid almost onto its neighbour leaves a sliver, which shades as a dark slit.
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0015)
+    bmesh.ops.dissolve_degenerate(bm, dist=0.0005, edges=bm.edges)
+    bm.to_mesh(ob.data)
+    bm.free()
+    m = ob.modifiers.new("thick", 'SOLIDIFY')
+    m.thickness = lift * 0.9
+    m.offset = -1
+    m.use_rim = True
+    m.use_rim_only = True
+    # The rim takes the second material slot, which is how it is found again below.
+    ob.data.materials.clear()
+    for k in range(2):
+        ob.data.materials.append(bpy.data.materials.new(f"{name}-{k}"))
+    m.material_offset_rim = 1
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+    ob.modifiers.clear()
+    ob.data = me
+    # The rim is flat, so the cloth's shading does not bend round its edge.
+    for p in me.polygons:
+        p.use_smooth = p.material_index == 0
+    return ob
+
+
+def girth(ob, y, band=0.012, limit=0.3):
+    """The body's half width, and its front and back z, in a thin slice at height y."""
+    co = coords(ob)
+    s = co[(np.abs(co[:, 1] - y) < band) & (np.abs(co[:, 0]) < limit)]
+    return float(np.abs(s[:, 0]).max()), float(s[:, 2].min()), float(s[:, 2].max())
+
+
 def skin_patch(ob, centre, rx, ry, lift=0.0012, rings=5, seg=16):
     """A thin patch that lies on `ob`'s front surface: an ellipse round `centre` (x, y)."""
     def on(x, y):
@@ -376,13 +444,31 @@ def paint_face(atlas, rect, span, f):
         r = np.sqrt((X - ix) ** 2 + (Y - iy) ** 2)
         blend(view, hexc(f["iris_dark"]), m * soft(r - ir, 0.001))
         blend(view, hexc(f["iris"]), m * soft(r - ir * 0.86, 0.0015) * np.clip(0.55 + (iy - Y) / ir * 0.6, 0.15, 1))
-        blend(view, [0.02, 0.02, 0.04], m * soft(r - ir * 0.42, 0.001))
+        # Fine rays in the iris, a pale ring round the pupil and a dark rim.
+        ang = np.arctan2(Y - iy, X - ix)
+        rays = 0.5 + 0.5 * np.sin(ang * 23 + 2.0 * np.sin(ang * 7))
+        in_iris = m * soft(r - ir * 0.84, 0.0012)
+        blend(view, np.clip(hexc(f["iris"]) * 1.35 + 0.08, 0, 1), in_iris * rays * np.clip((r / ir - 0.4) / 0.3, 0, 1) * 0.45)
+        blend(view, np.clip(hexc(f["iris"]) * 1.5 + 0.15, 0, 1), in_iris * soft(np.abs(r - ir * 0.5) - ir * 0.06, 0.001) * 0.5 * np.clip(0.4 + (iy - Y) / ir, 0, 1))
+        blend(view, hexc(f["iris_dark"]) * 0.6, m * soft(np.abs(r - ir * 0.93) - ir * 0.07, 0.0008) * 0.85)
+        blend(view, [0.02, 0.02, 0.04], m * soft(r - ir * 0.4, 0.001))
+        # The lid's shadow across the top of the eye, then two highlights.
+        blend(view, [0.05, 0.05, 0.1], m * np.clip((yy - upper * 0.45) / (eh * 0.55), 0, 1) * 0.45)
         hx, hy = ix - 0.0028, iy + ir * 0.42
-        blend(view, [1, 1, 1], m * soft(np.sqrt((X - hx) ** 2 + (Y - hy) ** 2) - ir * 0.2, 0.0008))
+        blend(view, [1, 1, 1], m * soft(np.sqrt((X - hx) ** 2 + (Y - hy) ** 2) - ir * 0.21, 0.0008))
+        blend(view, [1, 1, 1], m * soft(np.sqrt((X - ix - 0.0026) ** 2 + (Y - iy + ir * 0.45) ** 2) - ir * 0.1, 0.0008) * 0.8)
+        # The pink inner corner.
+        blend(view, hexc(f["blush"]), m * np.clip((-u - 0.78) / 0.2, 0, 1) * 0.7)
         # Upper lash: thick, with a flick at the outer corner; then the lower line.
         us = np.linspace(-1, 1.07, 24)
         pts = [(cx + sx * ew * a, ey + f["slant"] * a * eh + eh * math.sqrt(max(0.0, 1 - min(a, 1) ** 2)) * (1.0 - 0.12 * a) + (0.0 if a <= 1 else (a - 1) * eh * 1.2)) for a in us]
         stroke(view, X, Y, pts, eh * 0.34, hexc(f["lash"]), taper=False)
+        # Single lashes that fan out from the outer half of the lid.
+        for a in np.linspace(0.05, 1.0, 7):
+            bx = cx + sx * ew * a
+            by0 = ey + f["slant"] * a * eh + eh * math.sqrt(max(0.0, 1 - a * a)) * (1.0 - 0.12 * a)
+            long = eh * (0.35 + 0.5 * a)
+            stroke(view, X, Y, [(bx, by0), (bx + sx * long * (0.25 + 0.7 * a), by0 + long * 0.8)], eh * 0.12, hexc(f["lash"]), strength=0.9)
         us = np.linspace(-0.85, 1, 16)
         pts = [(cx + sx * ew * a, ey + f["slant"] * a * eh - eh * 0.62 * math.sqrt(max(0.0, 1 - a * a)) * (1.0 + 0.1 * a)) for a in us]
         stroke(view, X, Y, pts, eh * 0.1, hexc(f["lash"]), strength=0.55, taper=False)
@@ -393,7 +479,10 @@ def paint_face(atlas, rect, span, f):
         # Brow.
         by = f["brow_y"]
         pts = [(cx + sx * ew * a, by + 0.006 * (1 - (a - 0.15) ** 2) + f.get("brow_lift", 0.0) * a) for a in np.linspace(-1.1, 1.25, 12)]
-        stroke(view, X, Y, pts, f.get("brow_w", 0.0042), hexc(f["brow"]), edge=0.0012, strength=0.92)
+        stroke(view, X, Y, pts, f.get("brow_w", 0.0042), hexc(f["brow"]), edge=0.0016, strength=0.8)
+        for (bx, byy) in pts[1:-1:1]:
+            for dx in (0.0, 0.0018):
+                stroke(view, X, Y, [(bx + sx * dx, byy - 0.0016), (bx + sx * (dx + 0.0032), byy + 0.0022)], 0.0007, hexc(f["brow"]) * 0.6, strength=0.75)
 
     # Lips: a bowed upper lip, a fuller lower lip and the line between.
     my, mw = f["mouth_y"], f["mouth_w"]
@@ -408,6 +497,12 @@ def paint_face(atlas, rect, span, f):
     lo = np.where(inm, np.minimum(line - Y, Y - bottom), -1)
     blend(view, lip * 0.86, soft(-up, 0.0012))
     blend(view, lip, soft(-lo, 0.0012))
+    # The lips darken toward the corners and the lower lip pales toward its edge.
+    blend(view, hexc(f["lip_dark"]), soft(-np.maximum(up, lo), 0.0012) * np.clip((np.abs(u) - 0.45) / 0.55, 0, 1) * 0.55)
+    blend(view, np.clip(lip * 1.12 + 0.05, 0, 1), soft(-lo, 0.0012) * np.clip((line - Y) / 0.006 - 0.5, 0, 1) * 0.5 * (1 - np.abs(u)))
+    for k in np.linspace(-0.55, 0.55, 7):
+        d, _ = sd_segment(X, Y, k * mw, my - 0.001, k * mw * 1.08, my - 0.0075 * math.sqrt(1 - k * k))
+        blend(view, lip * 0.8, soft(d - 0.0003, 0.0006) * 0.3)
     blend(view, np.clip(lip * 1.25 + 0.12, 0, 1), soft(sd_ellipse(X, Y, 0, my - 0.0042, mw * 0.4, 0.0018), 0.002) * 0.55)
     stroke(view, X, Y, [(-mw * 1.04, my + 0.0006), (-mw * 0.5, my - 0.0004), (0, my - 0.0002), (mw * 0.5, my - 0.0004), (mw * 1.04, my + 0.0006)], 0.0016, hexc(f["lip_dark"]), strength=0.9)
 

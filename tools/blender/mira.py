@@ -5,7 +5,7 @@ import numpy as np
 import bpy
 from lib import *
 from parts import head_pieces, arm_pieces, mitten, skull_z
-from donor import donor_body
+from donor import donor_body, slim_neck
 
 args = sys.argv[sys.argv.index("--") + 1:]
 reset()
@@ -29,7 +29,7 @@ for i, n in enumerate(("skin", "gold", "lid", "ribbon")):
     at.rect(n, 0.75 + 0.125 * (i % 2), 0.125 * (i // 2), 0.875 + 0.125 * (i % 2), 0.125 + 0.125 * (i // 2))
 SKIN = "#eecdb0"
 face = dict(skin=SKIN, shade="#d6ad95", blush="#e89a8c", lip="#cc6f70", lip_dark="#7a3a3c", iris="#5a9a72", iris_dark="#1e3a2c",
-            lash="#2a1a14", brow="#3a2416", lid=None, eye=(0.038, 0.011, 0.0165, 0.0076), slant=0.12, brow_y=0.038, nose_y=-0.03,
+            lash="#2a1a14", brow="#3a2416", lid=None, eye=(0.039, 0.011, 0.0185, 0.009), slant=0.12, brow_y=0.038, nose_y=-0.03,
             mouth_y=-0.0715, mouth_w=0.023)
 paint_face(at, "face", SPAN, face)
 v, S, T = at.grid("skin"); v[...] = hexc(SKIN)
@@ -39,29 +39,34 @@ v, S, T = at.grid("lid"); v[...] = hexc(SKIN); blend(v, hexc("#c79a82"), np.clip
 paint_hair(at, "hair", "#3a2416", "#6a4428", "#1c0f0a", seed=3)
 # The tunic, front and back. X and Y are metres on the body.
 FX0, FX1, FY0, FY1 = -0.25, 0.25, 0.86, 1.5
+def tunic(X, Y, front):
+    """How far inside the tunic a point of the body is, in metres. The front has a
+    V neck, the back a shallow one, and the armholes leave the shoulders bare."""
+    if front:
+        neck = np.minimum(Y - (1.285 + 1.25 * np.abs(X)), 0.1 - np.abs(X))
+    else:
+        neck = np.minimum(Y - 1.395 - 0.3 * np.abs(X), 0.075 - np.abs(X))
+    hole = sd_ellipse(np.abs(X), Y, 0.235, 1.4, 0.1, 0.13)
+    return np.minimum(np.minimum(-neck, hole), 0.24 - np.abs(X))
 for name in ("front", "back"):
     v, S, T = at.grid(name)
     X, Y = FX0 + (FX1 - FX0) * S, FY0 + (FY1 - FY0) * T
     v[...] = hexc("#f4f1e8")
     blend(v, hexc("#cfc8c0"), np.clip((np.abs(X) - 0.09) / 0.1, 0, 1) * 0.6)
     blend(v, hexc("#d8d2cc"), soft(np.abs(Y - 1.16) - 0.04, 0.08) * 0.25)
+    # Folds that fan up from the sash.
+    for k in range(-4, 5):
+        d, _ = sd_segment(X, Y, k * 0.028, 1.1, k * 0.04, 1.26)
+        blend(v, hexc("#cbc4bd"), soft(d - 0.003, 0.009) * 0.3)
     if name == "front":
-        vee = Y - (1.285 + 1.25 * np.abs(X))
-        neck = np.minimum(vee, 0.1 - np.abs(X))
-        blend(v, hexc("#c8324a"), soft(-(neck + 0.014), 0.003))
-        blend(v, hexc(SKIN), soft(-neck, 0.003))
-        blend(v, hexc("#c79a82"), soft(-neck, 0.003) * soft(np.abs(X) - 0.012, 0.03) * np.clip((1.36 - Y) / 0.08, 0, 1) * 0.3)
         # The wrap: the left side lies over the right.
         d, _ = sd_segment(X, Y, 0.0, 1.285, -0.11, 1.0)
         blend(v, hexc("#b9b2ac"), soft(d - 0.002, 0.003) * 0.7)
-    else:
-        neck = np.minimum(Y - 1.395 - 0.3 * np.abs(X), 0.075 - np.abs(X))
-        blend(v, hexc("#c8324a"), soft(-(neck + 0.012), 0.003))
-        blend(v, hexc(SKIN), soft(-neck, 0.003))
-    # The tunic has no sleeves: the shoulders are bare, with a red edge to the armhole.
-    hole = sd_ellipse(np.abs(X), Y, 0.235, 1.4, 0.1, 0.13)
-    blend(v, hexc("#c8324a"), soft(hole - 0.012, 0.003))
-    blend(v, hexc(SKIN), soft(hole, 0.003))
+        blend(v, hexc("#dcd6cf"), soft(d - 0.012, 0.012) * 0.4)
+    # A red edge to the neck and the armholes, with a fine gold line inside it.
+    cloth = tunic(X, Y, name == "front")
+    blend(v, hexc("#c8324a"), soft(cloth - 0.013, 0.003))
+    blend(v, hexc("#e0a020"), soft(np.abs(cloth - 0.016) - 0.0012, 0.0015))
 # The skirt: indigo pleats with a pale hem band of diamonds.
 v, S, T = at.grid("skirt")
 v[...] = hexc("#3b2a6e")
@@ -135,6 +140,7 @@ def bone_ends(n):
     b = rig.get(n)
     return (b[1], b[2])
 def body_shape(co):
+    co = slim_neck(co, 1.425, 1.49, 0.042)
     """Keeps the chest slight under the tunic, and the waist inside the sash and the skirt."""
     x, y, z = co[:, 0], co[:, 1], co[:, 2]
     z = np.where((z < -0.085) & (y > 1.12) & (y < 1.4), -0.085 + (z + 0.085) * 0.5, z)
@@ -149,11 +155,11 @@ body = donor_body("body",
     groups={"Hips": "hips", "Spine": ("hips", "chest", 1.0, 1.12), "Spine2": "chest", "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
             "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "hips", "shin": "hips", "foot": "hips", "toe": "hips"},
     wide=1.15, arm=0.95, cut=("Head", "hand", "thigh", "shin", "foot", "toe"), shape=body_shape)
-def body_uv(c, n, p, st):
-    if abs(c[0]) < 0.235 and c[1] > 0.86:
-        return at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0))
-    return at.uv("skin", 0.5, 0.5)
-uv_by(body, body_uv)
+uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
+# The tunic is cut from the skin, so it fits the body and bends with it.
+shirt = shell("tunic", body, lambda p, n: min(tunic(p[0], p[1], n[2] < 0), p[1] - 0.93), lift=0.005)
+uv_by(shirt, lambda c, n, p, st: at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0)))
+parts.append(shirt)
 parts.append(body)
 for side, hand in hands:
     ob = clay(f"hand-{side}", hand, voxel=0.003, smooth=4, faces=900)
@@ -167,7 +173,7 @@ uv_by(head, lambda c, n, p, st: at.uv("face", 0.5 + (p[0] - HEAD[0]) / SPAN, 0.5
 rigid(head, "head")
 parts.append(head)
 for side, sx in (("l", -1), ("r", 1)):
-    lid = to_object(f"lid-{side}", skin_patch(head, (HEAD[0] + sx * EX, HEAD[1] + EY + 0.001), 0.02, 0.0095))
+    lid = to_object(f"lid-{side}", skin_patch(head, (HEAD[0] + sx * EX, HEAD[1] + EY + 0.001), 0.0225, 0.0113))
     uv_by(lid, lambda c0, n, p, st: at.uv("lid", st[0], st[1]))
     rigid(lid, f"lid-{side}")
     parts.append(lid)
@@ -222,7 +228,9 @@ rigid(skirt, "hips")
 parts.append(skirt)
 sash = to_object("sash", tube([((0, 0.95, 0), 0.166, 0.122), ((0, 0.975, 0), 0.158, 0.115), ((0, 1.03, 0), 0.142, 0.103), ((0, 1.085, 0), 0.147, 0.106), ((0, 1.1, 0), 0.14, 0.1)], sides=28, power=2.3))
 uv_by(sash, lambda c, n, p, st: at.uv("sash", st[0], st[1], pad=0.004))
-rigid(sash, "hips")
+ys = coords(sash)[:, 1]
+k = np.clip((ys - 1.0) / 0.12, 0, 1)
+bind(sash, ["hips", "chest"], np.stack([1 - k, k], axis=1))
 parts.append(sash)
 bow = [ellipsoid((0, 1.04, 0.118), (0.035, 0.04, 0.03))]
 for sx in (-1, 1):
@@ -246,7 +254,7 @@ if len(args) > 1:
     hide = {"lid-l": 0.02, "lid-r": 0.02}
     pose(arm, scales=hide)
     preview(f"{d}/mira-front.png", (0, 1.1, -3.6), (0, 0.9, 0))
-    preview(f"{d}/mira-face.png", (0.0, 1.56, -0.7), (0, 1.55, 0))
+    preview(f"{d}/mira-face.png", (0.0, 1.56, -0.42), (0, 1.55, 0))
     preview(f"{d}/mira-side.png", (0.75, 1.6, -0.15), (0, 1.54, 0))
     preview(f"{d}/mira-back.png", (-1.2, 1.5, 2.2), (0, 1.15, 0))
     preview(f"{d}/mira-torso.png", (0.0, 1.3, -1.25), (0, 1.25, 0))

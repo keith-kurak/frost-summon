@@ -5,7 +5,7 @@ import numpy as np
 import bpy
 from lib import *
 from parts import head_pieces, arm_pieces, mitten, skull_z
-from donor import donor_body
+from donor import donor_body, slim_neck
 
 args = sys.argv[sys.argv.index("--") + 1:]
 reset()
@@ -29,7 +29,7 @@ for i, n in enumerate(("skin", "cuff", "lid", "silver", "nail", "pale")):
     at.rect(n, 0.5 + 0.125 * (i % 4), 0.125 * (i // 4), 0.625 + 0.125 * (i % 4), 0.125 + 0.125 * (i // 4))
 SKIN, SHADE = "#bfc6f6", "#8f97dc"
 face = dict(skin=SKIN, shade=SHADE, blush="#b7a6ee", lip="#6f8ae6", lip_dark="#34459c", iris="#58a8f4", iris_dark="#1c2a8a",
-            lash="#161c58", brow="#1c2a8a", lid="#8a78dc", eye=(0.038, 0.011, 0.0175, 0.0078), slant=0.2, gaze=(0.3, -0.12), sweep=0.7, brow_y=0.038, nose_y=-0.03,
+            lash="#161c58", brow="#1c2a8a", lid="#8a78dc", eye=(0.039, 0.011, 0.019, 0.0088), slant=0.2, gaze=(0.3, -0.12), sweep=0.7, brow_y=0.038, nose_y=-0.03,
             mouth_y=-0.0725, mouth_w=0.022, brow_lift=0.004, brow_w=0.0036)
 paint_face(at, "face", SPAN, face)
 v, S, T = at.grid("skin"); v[...] = hexc(SKIN)
@@ -55,38 +55,47 @@ for k in range(20):
 blend(v, hexc("#c9d2f4"), soft(np.abs(T - 0.975) - 0.02, 0.005))
 # The body, front and back: skin with a chest wrap and a hip wrap.
 FX0, FX1, FY0, FY1 = -0.27, 0.27, 0.82, 1.72
+def dress(X, Y, front):
+    """How far inside the bodice a point of the body is, in metres: it runs from the
+    chest to the hips, with two straps. Positive is cloth."""
+    top = 1.475 - (0.03 * np.exp(-(X / 0.03) ** 2) if front else 0.0)
+    body = np.minimum(top - Y, Y - 0.86)
+    # The straps run straight up and over the shoulders.
+    strap = np.minimum(0.02 - np.abs(np.abs(X) - 0.1), Y - 1.3)
+    # The top edge drops toward the armpit, so the cloth stays off the arm.
+    side = 0.135 + 0.065 * np.clip((1.475 - Y) / 0.13, 0, 1) ** 0.6 - np.abs(X)
+    return np.maximum(np.minimum(body, side), strap)
+def belt(X, Y, front):
+    return 0.022 - np.abs(Y - 1.165 + (0.02 * np.exp(-(X / 0.08) ** 2) if front else 0.0))
 for name in ("front", "back"):
     v, S, T = at.grid(name)
     X, Y = FX0 + (FX1 - FX0) * S, FY0 + (FY1 - FY0) * T
-    v[...] = hexc(SKIN)
-    blend(v, hexc(SHADE), np.clip((np.abs(X) - 0.08) / 0.12, 0, 1) * 0.4 * (Y < 1.5))
     front = name == "front"
-    if front:
-        blend(v, hexc(SHADE), soft(sd_ellipse(X, Y, 0, 1.25, 0.012, 0.09), 0.02) * 0.25)
-        blend(v, hexc(SHADE), soft(sd_ellipse(X, Y, 0, 1.115, 0.006, 0.008), 0.004) * 0.6)
-        for sx in (-1, 1):
-            blend(v, hexc(SHADE), soft(sd_ellipse(X, Y, sx * 0.05, 1.56, 0.05, 0.004), 0.008) * 0.3)
     pale, line, silver = hexc("#e9f2ff"), hexc("#7f9ae8"), hexc("#c9d2f4")
-    # A dress bodice from the chest to the hips, with straps and a belt.
-    top = 1.475 - (0.03 * np.exp(-(X / 0.03) ** 2) if front else 0.0)
-    dress = np.minimum(top - Y, Y - 0.86)
-    strap = np.minimum(0.022 - np.abs(np.abs(X) - 0.085 - 0.25 * np.clip(Y - 1.47, 0, 1)), Y - 1.44)
-    strap = np.minimum(strap, 1.6 - Y)
-    cloth = np.maximum(dress, strap)
-    blend(v, pale, soft(-cloth, 0.003))
-    blend(v, hexc("#b9c6ee"), soft(-cloth, 0.003) * np.clip((np.abs(X) - 0.06) / 0.1, 0, 1) * 0.6)
-    blend(v, line, soft(np.abs(cloth - 0.01) - 0.002, 0.002) * soft(-cloth, 0.003))
+    # The whole rect is cloth: the bodice is its own piece, cut along dress() = 0.
+    v[...] = pale
+    blend(v, hexc("#b9c6ee"), np.clip((np.abs(X) - 0.06) / 0.1, 0, 1) * 0.6)
+    cloth = dress(X, Y, front)
+    blend(v, line, soft(np.abs(cloth - 0.01) - 0.002, 0.002))
+    blend(v, silver, soft(-(0.006 - cloth), 0.002) * 0.8)
+    # Soft folds under the chest and down the sides.
+    blend(v, hexc("#aab8e6"), soft(np.abs(Y - 1.345) - 0.012, 0.03) * 0.35 * (np.abs(X) < 0.14) * front)
+    for k in range(-3, 4):
+        d, _ = sd_segment(X, Y, k * 0.036, 1.33, k * 0.028, 1.2)
+        blend(v, hexc("#b4c1ea"), soft(d - 0.003, 0.008) * 0.28)
     if front:
-        blend(v, line, soft(np.abs(X) - 0.002, 0.002) * soft(-(dress - 0.02), 0.003) * 0.7)
+        blend(v, line, soft(np.abs(X) - 0.002, 0.002) * soft(-(cloth - 0.02), 0.003) * 0.7 * (Y < 1.45))
         for y in np.arange(1.24, 1.42, 0.035):
             d, _ = sd_segment(X, Y, -0.02, y + 0.012, 0.0, y)
             d2, _ = sd_segment(X, Y, 0.02, y + 0.012, 0.0, y)
             blend(v, line, soft(np.minimum(d, d2) - 0.002, 0.002) * 0.8)
-    belt = 0.022 - np.abs(Y - 1.165 + (0.02 * np.exp(-(X / 0.08) ** 2) if front else 0.0))
-    blend(v, silver, soft(-belt, 0.003))
-    blend(v, line, soft(np.abs(belt - 0.006) - 0.002, 0.002) * soft(-belt, 0.003))
+    b = belt(X, Y, front)
+    blend(v, silver, soft(-b, 0.003))
+    blend(v, hexc("#f4f8ff"), soft(np.abs(b - 0.013) - 0.003, 0.003) * 0.7)
+    blend(v, line, soft(np.abs(b - 0.004) - 0.002, 0.002) * soft(-b, 0.003))
     if front:
         blend(v, hexc("#58a8f4"), soft(sd_ellipse(X, Y, 0, 1.145, 0.016, 0.02), 0.003))
+        blend(v, hexc("#1c2a8a"), soft(np.abs(sd_ellipse(X, Y, 0, 1.145, 0.016, 0.02)) - 0.0015, 0.002))
         blend(v, hexc("#e9f2ff"), soft(sd_ellipse(X, Y, -0.004, 1.152, 0.005, 0.006), 0.003))
 img = at.image("maiden")
 mat = material("maiden", img, rough=0.6)
@@ -207,6 +216,7 @@ for i in range(LOCKS):
 # ------------------------------------------------------------ body
 # The skin is the donor body, moved onto this rig. The feet stay ours.
 def body_shape(co):
+    co = slim_neck(co, 1.585, 1.65, 0.042)
     """Keeps the hips inside the skirt and the chest slight."""
     x, y, z = co[:, 0], co[:, 1], co[:, 2]
     k = np.clip((1.2 - y) / 0.12, 0, 1)
@@ -223,11 +233,15 @@ body = donor_body("body",
     groups={"Hips": "hips", "Spine": "spine", "Spine2": ("spine", "chest", 1.26, 1.34), "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
             "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "leg-{}", "shin": "knee-{}", "foot": "knee-{}", "toe": "knee-{}"},
     wide=1.15, deep=1.0, arm=0.9, leg=0.95, shape=body_shape)
-def body_uv(c, n, p, st):
-    if abs(c[0]) < 0.215 and c[1] > 0.84:
-        return at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0))
-    return at.uv("skin", 0.5, 0.5)
-uv_by(body, body_uv)
+uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
+def cloth_uv(c, n, p, st):
+    return at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0))
+# The bodice and the belt are cut from the skin, so they fit it and bend with it.
+bodice = shell("bodice", body, lambda p, n: min(dress(p[0], p[1], n[2] < 0), p[1] - 1.13), lift=0.004)
+band = shell("belt", body, lambda p, n: min(belt(p[0], p[1], n[2] < 0), 0.25 - abs(p[0])), lift=0.009)
+for ob in (bodice, band):
+    uv_by(ob, cloth_uv)
+    parts.append(ob)
 for sx, side in ((-1, "l"), (1, "r")):
     foot = clay(f"foot-{side}", [ellipsoid((sx * 0.075, 0.04, -0.075), (0.045, 0.04, 0.125))], voxel=0.006, smooth=4, faces=300, mirror=False)
     uv_by(foot, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
@@ -251,7 +265,7 @@ uv_by(head, lambda c, n, p, st: at.uv("face", 0.5 + (p[0] - HEAD[0]) / SPAN, 0.5
 rigid(head, "head")
 parts.append(head)
 for side, sx in (("l", -1), ("r", 1)):
-    lid = to_object(f"lid-{side}", skin_patch(head, (HEAD[0] + sx * EX, HEAD[1] + EY + 0.001), 0.021, 0.0098))
+    lid = to_object(f"lid-{side}", skin_patch(head, (HEAD[0] + sx * EX, HEAD[1] + EY + 0.001), 0.0228, 0.011))
     uv_by(lid, lambda c0, n, p, st: at.uv("lid", st[0], st[1]))
     rigid(lid, f"lid-{side}")
     parts.append(lid)
@@ -288,13 +302,20 @@ for i, A in enumerate(anchors):
 
 # ------------------------------------------------------------ the skirt
 n = 12
-rings = [((0, 1.16, 0), 0.121, 0.087), ((0, 1.1, 0), 0.14, 0.097)]
+rings = []
+# The top of the skirt lies on the waist, under the belt, then it flares.
+for y in (1.175, 1.14, 1.1):
+    half, z0, z1 = girth(body, y)
+    rings.append(((0, y, (z0 + z1) / 2), half + 0.006, (z1 - z0) / 2 + 0.006))
 for k in range(n):
     t = k / (n - 1)
-    rings.append(((0, 1.05 - 0.93 * t, 0.012 * t), 0.168 + 0.1 * t ** 0.9 - 0.05 * max(0, 0.25 - t), 0.118 + 0.12 * t ** 0.9 - 0.03 * max(0, 0.25 - t)))
+    half, z0, z1 = girth(body, max(1.05 - 0.93 * t, 0.95))
+    rings.append(((0, 1.05 - 0.93 * t, (z0 + z1) / 2 * (1 - t) + 0.012 * t), max(half + 0.01, 0.15 + 0.118 * t ** 0.9), max((z1 - z0) / 2 + 0.01, 0.105 + 0.133 * t ** 0.9)))
 vob = to_object("skirt", tube(rings, sides=60, shape=lambda k, s: 1 + 0.035 * min(1, max(0, k - 2) / 4) * math.cos(2 * math.pi * 10 * s)))
 uv_by(vob, lambda c, n, p, st: at.uv("veil", st[0], 1 - st[1], pad=0.004))
-rigid(vob, "hips")
+ys = coords(vob)[:, 1]
+k = np.clip((ys - 1.06) / 0.1, 0, 1)
+bind(vob, ["hips", "spine"], np.stack([1 - k, k], axis=1))
 parts.append(vob)
 
 arm = rig.build()
@@ -303,8 +324,12 @@ if len(args) > 1:
     d = args[1]
     hide = {"lid-l": 0.02, "lid-r": 0.02}
     pose(arm, scales=hide)
+    preview(f"{d}/maiden-strap-bind.png", (0.3, 2.1, 0.25), (0.1, 1.5, 0))
+    pose(arm, turns={"head": ((1, 0, 0), 30)}, scales=hide)
+    preview(f"{d}/maiden-neck.png", (-0.6, 1.7, -0.45), (0, 1.68, 0))
+    pose(arm, scales=hide)
     preview(f"{d}/maiden-front.png", (0, 1.1, -4.2), (0, 0.95, 0))
-    preview(f"{d}/maiden-face.png", (0.0, 1.75, -0.7), (0, 1.74, 0))
+    preview(f"{d}/maiden-face.png", (0.0, 1.75, -0.42), (0, 1.74, 0))
     preview(f"{d}/maiden-back.png", (-1.5, 1.5, 3.2), (0, 1.0, 0))
     preview(f"{d}/maiden-side.png", (-0.7, 1.78, -0.25), (0, 1.74, 0))
     pose(arm, turns={"hand-l": ((1, 0, 0), -80), "f-middle": ((1, 0, 0), 40), "f-middle-2": ((1, 0, 0), 45), "f-middle-3": ((1, 0, 0), 25), "f-rest": ((1, 0, 0), 50), "f-rest-2": ((1, 0, 0), 50)}, scales=hide)
@@ -314,6 +339,8 @@ if len(args) > 1:
     pose(arm, turns={"sh-l": ((0, 0, 1), 30), "sh-r": ((0, 0, 1), -30)}, scales=hide)
     preview(f"{d}/maiden-dbg.png", (0, 1.1, -4.2), (0, 0.95, 0), lens=80)
     preview(f"{d}/maiden-torso.png", (0.0, 1.42, -1.25), (0, 1.38, 0))
+    preview(f"{d}/maiden-strap.png", (0.25, 1.85, -0.45), (0.1, 1.5, 0))
+    preview(f"{d}/maiden-strap-top.png", (0.3, 2.1, 0.25), (0.1, 1.5, 0))
     preview(f"{d}/maiden-torso-side.png", (-1.0, 1.45, -0.75), (0, 1.38, 0))
     preview(f"{d}/maiden-torso-back.png", (0.7, 1.5, 1.1), (0, 1.38, 0))
     pose(arm, turns={"sh-l": ((0, 0, 1), -70), "sh-r": ((0, 0, 1), 60), "el-r": ((1, 0, 0), 80)}, scales=hide)

@@ -56,6 +56,19 @@ def _turn(a, b):
     return np.eye(3) + k + k @ k / (1 + c)
 
 
+def slim_neck(co, y0, y1, radius):
+    """Narrows the top of the neck to `radius` between heights y0 and y1, so its cut
+    end stays inside the head when the head tips."""
+    x, y, z = co[:, 0], co[:, 1], co[:, 2]
+    ring = (np.abs(y - y0) < 0.02) & (np.abs(x) < 0.09)
+    zc = 0.5 * (z[ring].min() + z[ring].max())
+    k = np.clip((y - y0) / (y1 - y0), 0, 1)
+    k = k * k * (3 - 2 * k) * (np.abs(x) < 0.12)
+    r = np.maximum(np.sqrt(x ** 2 + (z - zc) ** 2), 1e-6)
+    f = 1 + (np.minimum(1.0, radius / r) - 1) * k
+    return np.stack([x * f, y, zc + (z - zc) * f], axis=1)
+
+
 def donor_body(name, heights, limbs, groups, wide=1.0, deep=1.0, forward=0.0, arm=1.0, leg=1.0, cut=("Head", "hand", "foot", "toe"), levels=2, shape=None):
     """The fitted body as an object with our bones' vertex groups.
 

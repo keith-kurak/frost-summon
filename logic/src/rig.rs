@@ -4,6 +4,9 @@
 #![allow(dead_code)]
 use exact_game::*;
 
+/// The part of an arm's swing that its collar takes.
+const COLLAR: f32 = 0.2;
+
 /// A model's nodes at rest.
 pub struct Rig {
     names: Vec<String>,
@@ -98,6 +101,13 @@ impl Posing<'_> {
         let g = self.rig.turned[i];
         let q = (rest * (g.inverse() * turn * g)).normalize();
         self.local[i * 10 + 3..i * 10 + 7].copy_from_slice(&q.to_array());
+    }
+    /// Turns an arm from hanging by `turn`. The collar takes a part of the swing,
+    /// so the shoulder rises and comes round with the arm; the arm points the same way.
+    pub fn arm(&mut self, side: &str, turn: Quat) {
+        let collar = Quat::IDENTITY.slerp(Quat::from_rotation_arc(-Vec3::Y, turn * -Vec3::Y), COLLAR);
+        self.turn(&format!("col-{side}"), collar);
+        self.turn(&format!("sh-{side}"), collar.inverse() * turn);
     }
     /// Scales a joint and what hangs from it.
     pub fn scale(&mut self, name: &str, scale: Vec3) {

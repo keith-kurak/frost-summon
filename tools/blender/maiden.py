@@ -45,12 +45,11 @@ paint_face(at, "face", SPAN, face)
 paint_eye(at, "eye", face, size=0.5)
 v, S, T = at.grid("skin"); v[...] = hexc(SKIN)
 v, S, T = at.grid("pale"); v[...] = hexc("#e9f2ff")
-# Her lips parted to blow: a dark opening inside a ring of the lips' colour.
+# Her lips parted to blow: a dark, flat opening between them.
 v, S, T = at.grid("mouth")
-R = np.sqrt((S - 0.5) ** 2 + ((T - 0.5) * 1.15) ** 2) * 2
-v[...] = hexc(face["lip"])
-blend(v, hexc(face["lip_dark"]), soft(R - 0.62, 0.08))
-blend(v, hexc("#0c1030"), soft(R - 0.46, 0.06))
+R = np.sqrt((S - 0.5) ** 2 + (T - 0.5) ** 2) * 2
+v[...] = hexc("#10153a")
+blend(v, hexc(face["lip_dark"]), np.clip((R - 0.45) / 0.5, 0, 1))
 v, S, T = at.grid("nail"); v[...] = hexc("#e4ebff")
 v, S, T = at.grid("cuff"); v[...] = hexc("#c890e8"); blend(v, hexc("#f0d8ff"), soft(np.abs(T - 0.5) - 0.42, 0.02) * -1 + 1)
 v, S, T = at.grid("silver"); v[...] = hexc("#d5dcff"); blend(v, hexc("#8f9ad0"), np.clip(0.5 - T, 0, 1))
@@ -141,7 +140,9 @@ for side, sx in (("l", -1), ("r", 1)):
     cuff = tube([(W + (0, 0.1, 0), 0.031, 0.03), (W + (0, 0.085, 0), 0.036, 0.035), (W + (0, 0.02, 0), 0.031, 0.029), (W + (0, 0.008, 0), 0.027, 0.025)], sides=10)
     turn = 45 * sx
     pieces = arm + [cuff]
-    rig.bone(f"sh-{side}", S, E, "chest", 0.055, sx)
+    # The collar: from the top of the breastbone out to the shoulder joint.
+    rig.bone(f"col-{side}", (sx * 0.02, S[1] + 0.015, -0.05), S, "chest", 0.05, sx)
+    rig.bone(f"sh-{side}", S, E, f"col-{side}", 0.055, sx)
     rig.bone(f"el-{side}", E, W, f"sh-{side}", 0.045, sx)
     rig.bone(f"hand-{side}", W, W - (0, 0.1, 0), f"el-{side}", 0.05, sx)
     arm_bones = [f"sh-{side}", f"el-{side}", f"hand-{side}"]
@@ -249,7 +250,7 @@ body = donor_body("body",
     heights={"Hips": (0.92, 1.05), "Spine": (1.05, 1.18), "Spine2": (1.18, 1.35), "Spine3": (1.35, 1.56), "Neck": (1.56, 1.6), "Neck2": (1.6, 1.66), "Head": (1.66, 1.84)},
     limbs={"upper_arm": {"L": bone_ends("sh-l"), "R": bone_ends("sh-r")}, "forearm": {"L": bone_ends("el-l"), "R": bone_ends("el-r")},
            "thigh": {"L": bone_ends("leg-l"), "R": bone_ends("leg-r")}, "shin": {"L": bone_ends("knee-l"), "R": bone_ends("knee-r")}},
-    groups={"Hips": "hips", "Spine": "spine", "Spine2": ("spine", "chest", 1.26, 1.34), "Spine3": "chest", "breast": "chest", "shoulder": [("chest", 0.7), ("sh-{}", 0.3)], "Neck": "neck", "Neck2": "neck", "Head": "head",
+    groups={"Hips": "hips", "Spine": "spine", "Spine2": ("spine", "chest", 1.26, 1.34), "Spine3": "chest", "breast": "chest", "shoulder": "col-{}", "Neck": "neck", "Neck2": "neck", "Head": "head",
             "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "leg-{}", "shin": "knee-{}", "foot": "knee-{}", "toe": "knee-{}"},
     wide=0.92, deep=1.0, arm=0.82, leg=0.95, shape=body_shape, thin=2800, where=lambda p: p[1] < 0.95)
 uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
@@ -296,7 +297,7 @@ for side, sx in (("l", -1), ("r", 1)):
     parts.append(lid)
 
 # The parted lips: a small patch on the mouth, which the game scales away when it is shut.
-lips = to_object("mouth", skin_patch(head, (MOUTH[0], MOUTH[1]), 0.0125, 0.0115, rings=3, seg=12))
+lips = to_object("mouth", skin_patch(head, (MOUTH[0], MOUTH[1]), 0.0105, 0.005, rings=3, seg=12))
 uv_by(lips, lambda c0, n, p, st: at.uv("mouth", st[0], st[1], pad=0.004))
 rigid(lips, "mouth")
 parts.append(lips)
@@ -354,7 +355,7 @@ bind(vob, ["hips", "spine"] + names[1:], w)
 parts.append(vob)
 
 # The skin under the bodice is never seen. This comes last: the skirt is fitted to the whole skin.
-hide_under(body, lambda p, n: min(dress(p[0], p[1], n[2] < 0), p[1] - 1.13), margin=0.025)
+hide_under(body, lambda p, n: min(dress(p[0], p[1], n[2] < 0), p[1] - 1.13), margin=0.05)
 arm = rig.build()
 ob = finish("maiden", parts, arm, mat, args[0], limit=12000)
 if len(args) > 1:

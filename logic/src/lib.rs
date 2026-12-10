@@ -219,10 +219,10 @@ const HAND_OPEN: Hand = Hand {
 };
 /// For the breath: the hand flat and a little cupped, palm up, under her lips.
 const HAND_BREATH: Hand = Hand {
-    index: 13.0,
-    middle: 17.0,
-    rest: 24.0,
-    thumb: Vec3::new(-0.38, -0.9, -0.22),
+    index: 6.0,
+    middle: 8.0,
+    rest: 12.0,
+    thumb: Vec3::new(0.4, -0.9, -0.08),
 };
 /// Thumb against the middle finger, ready to snap.
 const HAND_PINCH: Hand = Hand {
@@ -973,7 +973,17 @@ fn past(t: f32, at: f32) -> f32 {
 /// Degrees the bent arm swings about the line from shoulder to hand.
 const ELBOW_OUT: f32 = 35.0;
 
-const PALM_ROLL: f32 = -55.0;
+/// The turn that takes the X axis to `x` and the Y axis to `y` (unit, at right angles).
+fn frame(x: Vec3, y: Vec3) -> Quat {
+    let a = Quat::from_rotation_arc(Vec3::X, x);
+    let from = a * Vec3::Y;
+    Quat::from_axis_angle(x, math::atan2(x.dot(from.cross(y)), from.dot(y))) * a
+}
+
+/// Which face of the hanging hand is its palm: 1 for the back (+z), -1 for the front.
+const PALM: f32 = -1.0;
+/// Where the heel of the hand is from her lips: to her right, below, ahead.
+const BREATH_AT: (f32, f32, f32) = (0.0, 0.035, 0.035);
 
 /// How far her eyes are shut by a blink at `time`, 0 to 1: one every few seconds.
 fn blink(time: f32) -> f32 {
@@ -1144,12 +1154,15 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
     if let Some(r) = rig::Rig::of(s.w, "mira.model", &ARMS_DOWN) {
         let mut p = r.posing();
         let grip = l.staff_at + l.staff_turn * v(0.0, GRIP, 0.0);
+        let (shoulder, _, _) = rig::reach(p.place("sh-r"), grip, ARM.0, ARM.1);
+        // The collar moves the shoulder, so the arm reaches again from where it is now.
+        p.arm("r", shoulder);
         let (shoulder, elbow, hand) = rig::reach(p.place("sh-r"), grip, ARM.0, ARM.1);
-        staff_at += hand - grip;
+        staff_at = l.staff_at + hand - grip;
         let arm_r = shoulder * elbow;
-        p.turn("sh-r", shoulder);
+        p.arm("r", shoulder);
         p.turn("el-r", elbow);
-        p.turn("sh-l", l.caller_arm_l);
+        p.arm("l", l.caller_arm_l);
         p.turn("el-l", rx(l.caller_elbow_l));
         let root = ry(l.caller_yaw);
         let (elbow, hand) = (CALLER + root * p.place("el-l"), CALLER + root * p.place("hand-l"));
@@ -1270,18 +1283,33 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         if l.touch > 0.0 {
             // The arm brings the open hand, palm up, under her lips: the wrist a
             // little below and before her chin, the fingers pointing away from her.
-            let (neck, top) = (p.place("neck"), p.place("sh-l"));
-            let tip = rx(l.head_tilt);
-            let lips = neck + tip * (v(0.0, 1.678, -0.125) - neck);
-            let upper = (p.place("el-l") - top).length();
+            // The hand is flat and level with her lips, the palm up and the fingers
+            // pointing the way she faces. All of it is measured from where her
+            // head and chest are now.
+            let upper = (p.place("el-l") - p.place("sh-l")).length();
             let fore = (p.place("hand-l") - p.place("el-l")).length();
-            let palm = lips + tip * v(-0.04, -0.135, -0.085);
-            let (a, b, _) = rig::reach(top, palm, upper, fore);
-            // The elbow swings out to her side, so the forearm stays clear of her chest.
-            let a = Quat::from_axis_angle((palm - top).normalize_or(Vec3::Y), ELBOW_OUT.to_radians()) * a;
-            let arm = a * b;
-            let along = v(0.2, -0.04, -0.98).normalize();
-            let bent = arm.inverse() * Quat::from_rotation_arc(arm * -Vec3::Y, along) * arm * ry(PALM_ROLL);
+            let across = (p.place("col-r") - p.place("col-l")).normalize_or(Vec3::X);
+            let back = across.cross(p.place("neck") - p.place("chest")).normalize_or(Vec3::Z);
+            let chest = frame(across, back.cross(across)).inverse();
+            let (eye_l, eye_r, mouth) = (p.place("lid-l"), p.place("lid-r"), p.place("mouth"));
+            let side = (eye_r - eye_l).normalize_or(Vec3::X);
+            let ahead = ((eye_l + eye_r) / 2.0 - mouth).cross(side).normalize_or(-Vec3::Z);
+            // Level: her head is tipped back, but the hand lies flat to her chest's upright.
+            let up = back.cross(across);
+            let ahead = (ahead - up * ahead.dot(up)).normalize_or(-Vec3::Z);
+            let heel = mouth - up * BREATH_AT.1 + ahead * BREATH_AT.2 + side * BREATH_AT.0;
+            let flat = frame((-ahead).cross(up * PALM), -ahead);
+            let mut solved = (Quat::IDENTITY, Quat::IDENTITY);
+            for _ in 0..2 {
+                let to = chest * (heel - p.place("sh-l"));
+                let (a, b, _) = rig::reach(Vec3::ZERO, to, upper, fore);
+                // The elbow swings out to her side, so the forearm stays clear of her chest.
+                let a = Quat::from_axis_angle(to.normalize_or(Vec3::Y), ELBOW_OUT.to_radians()) * a;
+                solved = (a, b);
+                p.arm("l", shoulder.slerp(a, l.touch));
+            }
+            let (a, b) = solved;
+            let bent = (a * b).inverse() * chest * flat;
             shoulder = shoulder.slerp(a, l.touch);
             elbow = elbow.slerp(b, l.touch);
             wrist = wrist.slerp(bent, l.touch);
@@ -1296,7 +1324,7 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         let wrist = wrist * Quat::IDENTITY.slerp(behind_l, 0.5 * loose);
         // A spin carries both arms a little out from the body.
         let out = (l.spin.abs() / 360.0).min(1.0) * 9.0;
-        p.turn("sh-l", rz(-out) * shoulder);
+        p.arm("l", rz(-out) * shoulder);
         p.turn("el-l", elbow);
         p.turn("hand-l", wrist);
         p.scale("hand-l", Vec3::splat(HAND_SIZE));
@@ -1308,7 +1336,7 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         }
         p.turn("thumb", Quat::from_rotation_arc(-Vec3::Y, l.hand.thumb.normalize()));
         p.turn("thumb-2", rx(12.0));
-        p.turn("sh-r", rz(out) * l.shoulder_r);
+        p.arm("r", rz(out) * l.shoulder_r);
         p.turn("el-r", rx(l.elbow_r) * Quat::IDENTITY.slerp(behind_r, 0.55));
         // The skirt flares with any spin or fall, on top of what the show asks.
         let flare = (l.skirt + 0.35 * (l.spin.abs() / 360.0).min(1.0) + 0.3 * (l.fall / 6.0).clamp(0.0, 1.0)).min(1.0);

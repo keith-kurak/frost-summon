@@ -58,10 +58,10 @@ def tunic(X, Y, front, sides=True):
     """How far inside the tunic a point of the body is, in metres. The front has a
     V neck, the back a shallow one, and the armholes leave the shoulders bare."""
     if front:
-        neck = np.minimum(Y - (1.285 + 1.25 * np.abs(X)), 0.1 - np.abs(X))
+        neck = np.minimum(Y - (1.285 + 1.25 * np.abs(X)), 0.066 - np.abs(X))
     else:
-        neck = np.minimum(Y - 1.395 - 0.3 * np.abs(X), 0.075 - np.abs(X))
-    hole = sd_ellipse(np.abs(X), Y, 0.19, 1.4, 0.095, 0.13)
+        neck = np.minimum(Y - 1.395 - 0.3 * np.abs(X), 0.066 - np.abs(X))
+    hole = sd_ellipse(np.abs(X), Y, 0.208, 1.4, 0.095, 0.13)
     # It ends at her sides: no cloth on the underside of the arms.
     edge = np.minimum(-neck, hole)
     return np.minimum(edge, 0.128 - np.abs(X)) if sides else edge
@@ -141,7 +141,9 @@ for side, sx in (("l", -1), ("r", 1)):
     skin_pieces += arm
     hands.append((side, hand))
     sleeves.append((side, join([sleeve, hole])))
-    rig.bone(f"sh-{side}", S, E, "chest", 0.06, sx)
+    # The collar: from the top of the breastbone out to the shoulder joint.
+    rig.bone(f"col-{side}", (sx * 0.02, S[1] + 0.015, -0.05), S, "chest", 0.05, sx)
+    rig.bone(f"sh-{side}", S, E, f"col-{side}", 0.06, sx)
     rig.bone(f"el-{side}", E, W, f"sh-{side}", 0.05, sx)
     rig.bone(f"hand-{side}", W, W - (0, 0.12, 0), f"el-{side}", 0.05, sx)
     # The sleeve below the elbow turns round the forearm on its own bone, so its deep side can hang down.
@@ -171,7 +173,7 @@ def body_shape(co):
 body = donor_body("body",
     heights={"Hips": (0.93, 1.03), "Spine": (1.03, 1.12), "Spine2": (1.12, 1.26), "Spine3": (1.26, 1.41), "Neck": (1.41, 1.44), "Neck2": (1.44, 1.5), "Head": (1.5, 1.68)},
     limbs={"upper_arm": {"L": bone_ends("sh-l"), "R": bone_ends("sh-r")}, "forearm": {"L": bone_ends("el-l"), "R": bone_ends("el-r")}},
-    groups={"Hips": "hips", "Spine": ("hips", "chest", 1.07, 1.17), "Spine2": "chest", "Spine3": "chest", "breast": "chest", "shoulder": [("chest", 0.7), ("sh-{}", 0.3)], "Neck": "neck", "Neck2": "neck", "Head": "head",
+    groups={"Hips": "hips", "Spine": ("hips", "chest", 1.07, 1.17), "Spine2": "chest", "Spine3": "chest", "breast": "chest", "shoulder": "col-{}", "Neck": "neck", "Neck2": "neck", "Head": "head",
             "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "hips", "shin": "hips", "foot": "hips", "toe": "hips"},
     wide=0.9, arm=0.85, cut=("Head", "hand", "thigh", "shin", "foot", "toe"), shape=body_shape)
 uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
@@ -182,7 +184,7 @@ shirt = shell("tunic", body, lambda p, n: min(tunic(p[0], p[1], n[2] < 0), p[1] 
 uv_by(shirt, lambda c, n, p, st: at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0)))
 parts.append(shirt)
 # The skin under the tunic, and under the sash and the skirt, is never seen.
-hide_under(body, lambda p, n: max(min(tunic(p[0], p[1], n[2] < 0), p[1] - 1.0), 1.02 - p[1]), margin=0.025)
+hide_under(body, lambda p, n: max(min(tunic(p[0], p[1], n[2] < 0), p[1] - 1.0), 1.02 - p[1]), margin=0.05)
 parts.append(body)
 for side, hand in hands:
     ob = clay(f"hand-{side}", hand, voxel=0.003, smooth=4, faces=300)

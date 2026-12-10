@@ -37,7 +37,7 @@ def _loops(bm):
     return out
 
 
-def sculpted_head(name, c, w, h, d, eye_open=1.35, eye_wide=1.0, full=0.0, nose=1.0, nose_wide=1.0, lips=1.0, soften=0.0, smooth=0, levels=2):
+def sculpted_head(name, c, w, h, d, eye_open=1.35, eye_wide=1.0, full=0.0, nose=1.0, nose_wide=1.0, lips=1.0, soften=0.0, smooth=0, levels=0):
     """Returns (object, marks). The head box is centred on c: w wide, h high, d deep.
 
     eye_open, eye_wide: scale of the eye openings. full: rounder cheeks and jaw.
@@ -173,10 +173,10 @@ def eyeball(marks, sx, back=0.0105, grow=1.18):
     x, y, z, hw, hh = marks["eye"]
     r = (hw * grow, max(hh * 1.9, hw * 0.72), hw * 0.8)
     cen = (sx * x, y, z + back + r[2] * 0.62)
-    return ellipsoid(cen, r, seg=20, rings=14), cen, r
+    return ellipsoid(cen, r, seg=12, rings=8), cen, r
 
 
-def lid_patch(marks, sx, cen, r, lift=0.0012, rings=5, seg=18):
+def lid_patch(marks, sx, cen, r, lift=0.0012, rings=3, seg=12):
     """A closed lid: a cap that lies just in front of the eyeball and covers the opening."""
     x, y, z, hw, hh = marks["eye"]
     rx, ry = hw * 1.12, hh * 1.5

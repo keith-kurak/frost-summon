@@ -131,7 +131,7 @@ parts, loose = [], []
 for side, sx in (("l", -1), ("r", 1)):
     S = np.array((sx * SH[0], SH[1], SH[2]))
     arm, E, W = arm_pieces(sx, S, UPPER, FORE, r=(0.046, 0.037, 0.035, 0.025))
-    cuff = tube([(W + (0, 0.1, 0), 0.031, 0.03), (W + (0, 0.085, 0), 0.036, 0.035), (W + (0, 0.02, 0), 0.031, 0.029), (W + (0, 0.008, 0), 0.027, 0.025)], sides=14)
+    cuff = tube([(W + (0, 0.1, 0), 0.031, 0.03), (W + (0, 0.085, 0), 0.036, 0.035), (W + (0, 0.02, 0), 0.031, 0.029), (W + (0, 0.008, 0), 0.027, 0.025)], sides=10)
     turn = 45 * sx
     pieces = arm + [cuff]
     rig.bone(f"sh-{side}", S, E, "chest", 0.055, sx)
@@ -157,7 +157,7 @@ for side, sx in (("l", -1), ("r", 1)):
 
         def finger(name, a, long, thick, cuts=(0.46, 0.76)):
             """A finger from `a` down: its skin and the weights of its joints."""
-            ts = [-0.12, 0.0, 0.1, 0.22, 0.34, 0.42, 0.46, 0.5, 0.58, 0.68, 0.73, 0.76, 0.79, 0.86, 0.93, 0.98, 1.0]
+            ts = [-0.12, 0.0, 0.22, 0.42, 0.46, 0.5, 0.73, 0.76, 0.79, 0.93, 1.0]
             rings = []
             for t in ts:
                 knuckle = max(math.exp(-((t - c) / 0.05) ** 2) for c in cuts + (0.0,))
@@ -167,7 +167,7 @@ for side, sx in (("l", -1), ("r", 1)):
                 if t > 0.9:
                     r *= max(0.12, math.sqrt(max(0.0, 1 - ((t - 0.9) / 0.1) ** 2)))
                 rings.append((a - (0, long * t, 0), r, r * 0.92))
-            piece = tube(rings, sides=10)
+            piece = tube(rings, sides=6)
             t = (a[1] - piece.verts[:, 1]) / long
             names = [name] + [f"{name}-{i + 2}" for i in range(len(cuts))]
             w = np.zeros((len(t), len(names)))
@@ -242,7 +242,7 @@ body = donor_body("body",
            "thigh": {"L": bone_ends("leg-l"), "R": bone_ends("leg-r")}, "shin": {"L": bone_ends("knee-l"), "R": bone_ends("knee-r")}},
     groups={"Hips": "hips", "Spine": "spine", "Spine2": ("spine", "chest", 1.26, 1.34), "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
             "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "leg-{}", "shin": "knee-{}", "foot": "knee-{}", "toe": "knee-{}"},
-    wide=1.15, deep=1.0, arm=0.9, leg=0.95, shape=body_shape)
+    wide=1.15, deep=1.0, arm=0.9, leg=0.95, shape=body_shape, thin=2800, where=lambda p: p[1] < 0.95)
 uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
 def cloth_uv(c, n, p, st):
     return at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0))
@@ -253,7 +253,7 @@ for ob in (bodice, band):
     uv_by(ob, cloth_uv)
     parts.append(ob)
 for sx, side in ((-1, "l"), (1, "r")):
-    foot = clay(f"foot-{side}", [ellipsoid((sx * 0.075, 0.04, -0.075), (0.045, 0.04, 0.125))], voxel=0.006, smooth=4, faces=300, mirror=False)
+    foot = clay(f"foot-{side}", [ellipsoid((sx * 0.075, 0.04, -0.075), (0.045, 0.04, 0.125))], voxel=0.006, smooth=4, faces=150, mirror=False)
     uv_by(foot, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
     rigid(foot, f"knee-{side}")
     parts.append(foot)
@@ -264,7 +264,7 @@ for i, (piece, kind, bone, rect) in enumerate(loose):
         uv_by(ob, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
         bind(ob, bone[0], bone[1])
     else:
-        ob = clay(bone + "-" + rect, [piece], voxel=0.0025, smooth=5, faces=1400, mirror=False) if kind == "clay" else to_object(bone + "-" + rect, piece)
+        ob = clay(bone + "-" + rect, [piece], voxel=0.0025, smooth=5, faces=300, mirror=False) if kind == "clay" else to_object(bone + "-" + rect, piece)
         uv_by(ob, lambda c, n, p, st, rect=rect: at.uv(rect, 0.5, st[1] if rect == "cuff" else 0.5))
         rigid(ob, bone)
     parts.append(ob)
@@ -291,7 +291,7 @@ cap = [ellipsoid(hp(0, 0.08, 0.06), (0.5 * HW + 0.01, 0.43 * HH + 0.018, 0.5 * H
        ellipsoid(hp(0, 0.2, 0.3), (0.4 * HW, 0.36 * HH, 0.36 * HD))]
 cut = [ellipsoid(hp(0, -0.26, -0.66), (0.8 * HW, 0.6 * HH, 0.75 * HD), seg=28, rings=16)]
 cut += [ellipsoid(hp(sx * 0.52, -0.08, -0.46), (0.3 * HW, 0.4 * HH, 0.36 * HD), seg=20, rings=12) for sx in (-1, 1)]
-capob = clay("cap", cap, voxel=0.004, smooth=4, faces=1800, cut=cut)
+capob = clay("cap", cap, voxel=0.004, smooth=4, faces=450, cut=cut)
 def hair_uv(c, n, p, st):
     a = abs(math.atan2(p[0], p[2] + 0.02)) / math.pi
     return at.uv("hair", a * 0.8 + 0.1, (p[1] - 1.55) / 0.4)
@@ -303,10 +303,10 @@ for i, A in enumerate(anchors):
     # More rings so the lock bends smoothly.
     fine = []
     for (c0, a0, b0), (c1, a1, b1) in zip(rings[:-1], rings[1:]):
-        for t in (0, 0.34, 0.67):
+        for t in (0, 0.5):
             fine.append((c0 + (c1 - c0) * t, a0 + (a1 - a0) * t, b0 + (b1 - b0) * t))
     fine.append(rings[-1])
-    piece = tube(fine, sides=10)
+    piece = tube(fine, sides=6)
     ys = piece.verts[:, 1].copy()
     ob = to_object(f"lock-{i}", piece)
     uv_by(ob, lambda c, n, p, st, A=A: at.uv("lock", st[0], 1 - (A[1] + 0.03 - p[1]) / 1.0, pad=0.004))
@@ -325,7 +325,7 @@ for k in range(n):
     t = k / (n - 1)
     half, z0, z1 = girth(body, max(1.05 - 0.93 * t, 0.95))
     rings.append(((0, 1.05 - 0.93 * t, (z0 + z1) / 2 * (1 - t) + 0.012 * t), max(half + 0.01, 0.15 + 0.118 * t ** 0.9), max((z1 - z0) / 2 + 0.01, 0.105 + 0.133 * t ** 0.9)))
-vob = to_object("skirt", tube(rings, sides=96, shape=lambda k, s: 1 + min(1, max(0, k - 2) / 5) * (0.04 * math.cos(2 * math.pi * 10 * s) + 0.022 * math.cos(2 * math.pi * 23 * s + 1.3) + 0.03 * math.cos(2 * math.pi * 3 * s + 0.7))))
+vob = to_object("skirt", tube(rings, sides=40, shape=lambda k, s: 1 + min(1, max(0, k - 2) / 5) * (0.04 * math.cos(2 * math.pi * 10 * s) + 0.022 * math.cos(2 * math.pi * 23 * s + 1.3) + 0.03 * math.cos(2 * math.pi * 3 * s + 0.7))))
 uv_by(vob, lambda c, n, p, st: at.uv("veil", st[0], 1 - st[1], pad=0.004))
 # The waist follows the spine and the hips; below it the strips of the skirt swing.
 skirt_bones(rig, 1.0, 0.56, 0.12, (0.13, 0.2, 0.27))
@@ -336,8 +336,10 @@ w = np.concatenate([(w[:, 0] * (1 - k))[:, None], (w[:, 0] * k)[:, None], w[:, 1
 bind(vob, ["hips", "spine"] + names[1:], w)
 parts.append(vob)
 
+# The skin under the bodice is never seen. This comes last: the skirt is fitted to the whole skin.
+hide_under(body, lambda p, n: min(dress(p[0], p[1], n[2] < 0), p[1] - 1.13), margin=0.025)
 arm = rig.build()
-ob = finish("maiden", parts, arm, mat, args[0])
+ob = finish("maiden", parts, arm, mat, args[0], limit=10000)
 if len(args) > 1:
     d = args[1]
     hide = {"lid-l": 0.02, "lid-r": 0.02}

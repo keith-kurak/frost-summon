@@ -9,7 +9,7 @@ by those weights, renames the weights to our bones, cuts off what we model ourse
 import os
 import bpy
 import numpy as np
-from lib import B
+from lib import B, G
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "donor", "LowPolyGirl.blend")
 TORSO = ("Hips", "Spine", "Spine2", "Spine3", "Neck", "Neck2", "Head")
@@ -69,7 +69,7 @@ def slim_neck(co, y0, y1, radius):
     return np.stack([x * f, y, zc + (z - zc) * f], axis=1)
 
 
-def donor_body(name, heights, limbs, groups, wide=1.0, deep=1.0, forward=0.0, arm=1.0, leg=1.0, cut=("Head", "hand", "foot", "toe"), levels=2, shape=None):
+def donor_body(name, heights, limbs, groups, wide=1.0, deep=1.0, forward=0.0, arm=1.0, leg=1.0, cut=("Head", "hand", "foot", "toe"), levels=1, shape=None, thin=None, where=None):
     """The fitted body as an object with our bones' vertex groups.
 
     heights: donor torso bone -> (y of its head, y of its tail) on our figure.
@@ -79,6 +79,8 @@ def donor_body(name, heights, limbs, groups, wide=1.0, deep=1.0, forward=0.0, ar
             it by height; `{}` in a name becomes l or r.
     wide, deep: the torso's scale across and front to back; arm, leg: limb thickness.
     shape(co) may move the fitted cage's vertices before it is subdivided.
+    thin: if given, the subdivided skin is thinned to about this many triangles;
+          where(co) picks the vertices that may go (all of them if it is None).
     """
     co, faces, w, bones = _load()
     zc = 0.5 * (co[:, 2].min() + co[:, 2].max()) if forward is None else -forward
@@ -148,6 +150,24 @@ def donor_body(name, heights, limbs, groups, wide=1.0, deep=1.0, forward=0.0, ar
         fine = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
         ob.modifiers.clear()
         ob.data = fine
+    if thin:
+        count = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+        m = ob.modifiers.new("decimate", 'DECIMATE')
+        m.ratio = min(1.0, thin / max(count, 1))
+        m.use_symmetry = True
+        m.symmetry_axis = 'X'
+        if where:
+            g = ob.vertex_groups.new(name="thin")
+            for v in ob.data.vertices:
+                if where(G(v.co)):
+                    g.add([v.index], 1.0, 'REPLACE')
+            m.vertex_group = "thin"
+        dg = bpy.context.evaluated_depsgraph_get()
+        less = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+        ob.modifiers.clear()
+        ob.data = less
+        if where:
+            ob.vertex_groups.remove(ob.vertex_groups["thin"])
     for p in ob.data.polygons:
         p.use_smooth = True
     return ob

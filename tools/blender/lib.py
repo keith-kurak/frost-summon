@@ -237,6 +237,19 @@ def shell(name, body, inside, lift=0.005):
     return ob
 
 
+def hide_under(body, inside, margin=0.02):
+    """Removes the skin that a garment covers: the faces of `body` whose vertices
+    are all more than `margin` inside it, by the garment's inside(position, normal).
+    The skin there is never seen, and it cannot show through the cloth."""
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bm.normal_update()
+    deep = {v: float(inside(G(v.co), G(v.normal))) > margin for v in bm.verts}
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(deep[v] for v in f.verts)], context='FACES')
+    bm.to_mesh(body.data)
+    bm.free()
+
+
 def girth(ob, y, band=0.012, limit=0.3):
     """The body's half width, and its front and back z, in a thin slice at height y."""
     co = coords(ob)
@@ -708,8 +721,12 @@ def material(name, image, rough=0.75):
     return mat
 
 
-def finish(name, objects, armature, mat, out):
-    """Joins the parts, binds them to the armature and writes the .glb."""
+def finish(name, objects, armature, mat, out, limit=None):
+    """Joins the parts, binds them to the armature and writes the .glb.
+    More than `limit` triangles is an error: the model keeps to its budget."""
+    # Triangles for each part, largest first: the budget is kept part by part.
+    for n, t in sorted(((ob.name, sum(len(p.vertices) - 2 for p in ob.data.polygons)) for ob in objects), key=lambda r: -r[1]):
+        print(f"  part {n:16} {t:6}")
     for ob in objects:
         ob.data.materials.clear()
         ob.data.materials.append(mat)
@@ -725,7 +742,10 @@ def finish(name, objects, armature, mat, out):
     ob.parent = armature
     m = ob.modifiers.new("arm", 'ARMATURE')
     m.object = armature
-    print(name, "triangles:", sum(len(p.vertices) - 2 for p in ob.data.polygons))
+    count = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+    print(name, "triangles:", count)
+    if limit and count > limit:
+        raise SystemExit(f"{name} has {count} triangles; its budget is {limit}")
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', use_active_scene=True, export_animations=False, export_skins=True, export_yup=True, export_image_format='AUTO')
     return ob
 

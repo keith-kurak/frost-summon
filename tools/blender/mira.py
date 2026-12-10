@@ -125,8 +125,8 @@ for side, sx in (("l", -1), ("r", 1)):
     # The sleeve widens to a deep cuff that hangs behind the wrist.
     # It starts on the upper arm and leaves the shoulder bare.
     rings = [(S + (0, -0.095, 0), 0.05, 0.05), (S + (0, -0.1, 0), 0.058, 0.06), (S + (0, -0.13, 0.002), 0.064, 0.07), (S + (0, -0.2, 0.012), 0.072, 0.09), (S + (0, -0.28, 0.035), 0.08, 0.125), (S + (0, -0.36, 0.065), 0.084, 0.162), (S + (0, -0.44, 0.1), 0.086, 0.2), (S + (0, -0.53, 0.135), 0.088, 0.235)]
-    sleeve = tube(rings, sides=28, power=2.3)
-    hole = tube([(rings[-1][0] + (0, -0.002, 0), 0.07, 0.205), (rings[-1][0] + (0, 0.1, -0.03), 0.05, 0.12)], sides=20, cap=True)
+    sleeve = tube(rings, sides=16, power=2.3)
+    hole = tube([(rings[-1][0] + (0, -0.002, 0), 0.07, 0.205), (rings[-1][0] + (0, 0.1, -0.03), 0.05, 0.12)], sides=16, cap=True)
     hole.st[:, 1] = 2.0
     turn = 45 * sx
     for p in arm + hand + [sleeve, hole]:
@@ -172,9 +172,11 @@ uv_by(body, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
 shirt = shell("tunic", body, lambda p, n: min(tunic(p[0], p[1], n[2] < 0), p[1] - 0.93), lift=0.005)
 uv_by(shirt, lambda c, n, p, st: at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0)))
 parts.append(shirt)
+# The skin under the tunic, and under the sash and the skirt, is never seen.
+hide_under(body, lambda p, n: max(min(tunic(p[0], p[1], n[2] < 0), p[1] - 0.93), 0.95 - p[1]), margin=0.025)
 parts.append(body)
 for side, hand in hands:
-    ob = clay(f"hand-{side}", hand, voxel=0.003, smooth=4, faces=900)
+    ob = clay(f"hand-{side}", hand, voxel=0.003, smooth=4, faces=300)
     uv_by(ob, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
     rigid(ob, f"hand-{side}")
     parts.append(ob)
@@ -200,7 +202,7 @@ def hp(x, y, z):
 cap = [ellipsoid(hp(0, 0.07, 0.05), (0.5 * HW + 0.011, 0.43 * HH + 0.012, 0.5 * HD + 0.012), seg=28, rings=16),
        ellipsoid(hp(0, -0.12, 0.3), (0.44 * HW, 0.4 * HH, 0.26 * HD))]
 cut = [ellipsoid(hp(0, -0.2, -0.62), (0.62 * HW, 0.5 * HH, 0.6 * HD), seg=28, rings=16)]
-capob = clay("cap", cap, voxel=0.004, smooth=3, faces=1800, cut=cut)
+capob = clay("cap", cap, voxel=0.004, smooth=3, faces=450, cut=cut)
 hair = []
 def brow(x, y, out=0.004):
     return (HEAD[0] + x * HW, HEAD[1] + y * HH, skull_z(HEAD, HW, HH, HD, x * HW, y * HH) - out)
@@ -210,7 +212,7 @@ for sx in (-1, 1):
     hair.append(tube([(hp(sx * 0.44, 0.34, -0.12), 0.016, 0.03), (hp(sx * 0.5, 0.05, -0.2), 0.014, 0.03), (hp(sx * 0.485, -0.25, -0.25), 0.012, 0.024), (hp(sx * 0.44, -0.46, -0.28), 0.008, 0.014), (hp(sx * 0.4, -0.58, -0.29), 0.003, 0.004)], sides=10))
 tail = [((0, 1.47, 0.105), 0.03, 0.03), ((0, 1.4, 0.135), 0.042, 0.036), ((0, 1.25, 0.15), 0.046, 0.04), ((0, 1.1, 0.16), 0.036, 0.032), ((0, 0.98, 0.17), 0.008, 0.008)]
 hair.append(tube(tail, sides=12))
-hob = clay("hair", hair, voxel=0.003, smooth=3, faces=3500)
+hob = clay("hair", hair, voxel=0.003, smooth=3, faces=850)
 def hair_uv(c, n, p, st):
     a = abs(math.atan2(p[0], p[2] + 0.02)) / math.pi
     return at.uv("hair", a * 0.9 + 0.05 + 0.25 * (p[1] - 1.3), (p[1] - 0.95) / 0.8)
@@ -238,13 +240,13 @@ for k in range(n):
     wide = 0.125 + 0.255 * t ** 1.05
     deep = 0.09 + 0.275 * t ** 1.05
     rings.append(((0, y, 0.01 * t), wide, deep))
-skirt = to_object("skirt", tube(rings, sides=84, shape=lambda k, s: 1 + 0.045 * min(1, k / 3) * math.cos(2 * math.pi * 14 * s)))
+skirt = to_object("skirt", tube(rings, sides=48, shape=lambda k, s: 1 + 0.045 * min(1, k / 3) * math.cos(2 * math.pi * 14 * s)))
 uv_by(skirt, lambda c, n, p, st: at.uv("skirt", st[0], 1 - st[1], pad=0.004))
 skirt_bones(rig, 0.95, 0.5, 0.03, (0.14, 0.27, 0.39))
 names, w = skirt_weights(coords(skirt), 0.95, 0.5)
 bind(skirt, ["hips"] + names[1:], w)
 parts.append(skirt)
-sash = to_object("sash", tube([((0, 0.95, 0), 0.166, 0.122), ((0, 0.975, 0), 0.158, 0.115), ((0, 1.03, 0), 0.142, 0.103), ((0, 1.085, 0), 0.147, 0.106), ((0, 1.1, 0), 0.14, 0.1)], sides=28, power=2.3))
+sash = to_object("sash", tube([((0, 0.95, 0), 0.166, 0.122), ((0, 0.975, 0), 0.158, 0.115), ((0, 1.03, 0), 0.142, 0.103), ((0, 1.085, 0), 0.147, 0.106), ((0, 1.1, 0), 0.14, 0.1)], sides=20, power=2.3))
 uv_by(sash, lambda c, n, p, st: at.uv("sash", st[0], st[1], pad=0.004))
 ys = coords(sash)[:, 1]
 k = np.clip((ys - 1.0) / 0.12, 0, 1)
@@ -254,7 +256,7 @@ bow = [ellipsoid((0, 1.04, 0.118), (0.035, 0.04, 0.03))]
 for sx in (-1, 1):
     bow.append(ellipsoid((sx * 0.1, 1.06, 0.125), (0.085, 0.06, 0.028)).turn((sx * 0.02, 1.04, 0.12), (0, 0, 1), sx * 18))
     bow.append(tube([((sx * 0.02, 1.02, 0.125), 0.03, 0.012), ((sx * 0.06, 0.86, 0.15), 0.045, 0.01), ((sx * 0.08, 0.74, 0.17), 0.05, 0.008)], sides=10))
-bob = clay("bow", bow, voxel=0.005, smooth=3, faces=900)
+bob = clay("bow", bow, voxel=0.005, smooth=3, faces=260)
 uv_by(bob, lambda c, n, p, st: at.uv("gold", 0.5, (p[1] - 0.72) / 0.42))
 rigid(bob, "hips")
 parts.append(bob)
@@ -266,7 +268,8 @@ for side, piece in sleeves:
     parts.append(ob)
 
 arm = rig.build()
-ob = finish("mira", parts, arm, mat, args[0])
+# The budget: a main character of a PS3-era game has about 9,000 triangles.
+ob = finish("mira", parts, arm, mat, args[0], limit=10000)
 if len(args) > 1:
     d = args[1]
     hide = {"lid-l": 0.02, "lid-r": 0.02}

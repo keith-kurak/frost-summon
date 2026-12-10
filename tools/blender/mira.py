@@ -5,6 +5,7 @@ import numpy as np
 import bpy
 from lib import *
 from parts import head_pieces, arm_pieces, mitten, skull_z
+from donor import donor_body
 
 args = sys.argv[sys.argv.index("--") + 1:]
 reset()
@@ -129,14 +130,30 @@ for side, sx in (("l", -1), ("r", 1)):
     rig.bone(f"lid-{side}", HEAD + (sx * EX, EY, -0.07), HEAD + (sx * EX, EY, -0.12), "head", 0.02)
 
 # ------------------------------------------------------------ body
-body = clay("body", skin_pieces, voxel=0.006, smooth=14, faces=6000, polish=5)
+# The skin is the donor body, moved onto this rig. The skirt hides where the legs would be.
+def bone_ends(n):
+    b = rig.get(n)
+    return (b[1], b[2])
+def body_shape(co):
+    """Keeps the chest slight under the tunic, and the waist inside the sash and the skirt."""
+    x, y, z = co[:, 0], co[:, 1], co[:, 2]
+    z = np.where((z < -0.085) & (y > 1.12) & (y < 1.4), -0.085 + (z + 0.085) * 0.5, z)
+    k = np.clip((1.2 - y) / 0.1, 0, 1)
+    k = k * k * (3 - 2 * k) * (np.abs(x) < 0.3)
+    r = np.maximum(1.0, np.sqrt((x / 0.128) ** 2 + (z / 0.09) ** 2))
+    f = 1 + (1 / r - 1) * k
+    return np.stack([x * f, y, z * f], axis=1)
+body = donor_body("body",
+    heights={"Hips": (0.86, 0.96), "Spine": (0.96, 1.05), "Spine2": (1.05, 1.24), "Spine3": (1.24, 1.41), "Neck": (1.41, 1.44), "Neck2": (1.44, 1.5), "Head": (1.5, 1.68)},
+    limbs={"upper_arm": {"L": bone_ends("sh-l"), "R": bone_ends("sh-r")}, "forearm": {"L": bone_ends("el-l"), "R": bone_ends("el-r")}},
+    groups={"Hips": "hips", "Spine": ("hips", "chest", 1.0, 1.12), "Spine2": "chest", "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
+            "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "hips", "shin": "hips", "foot": "hips", "toe": "hips"},
+    wide=1.15, arm=0.95, cut=("Head", "hand", "thigh", "shin", "foot", "toe"), shape=body_shape)
 def body_uv(c, n, p, st):
     if abs(c[0]) < 0.235 and c[1] > 0.86:
         return at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0))
     return at.uv("skin", 0.5, 0.5)
 uv_by(body, body_uv)
-names = ["hips", "chest", "neck", "head", "sh-l", "el-l", "sh-r", "el-r"]
-bind(body, names, rig.weights(coords(body), names))
 parts.append(body)
 for side, hand in hands:
     ob = clay(f"hand-{side}", hand, voxel=0.003, smooth=4, faces=900)
@@ -232,5 +249,8 @@ if len(args) > 1:
     preview(f"{d}/mira-face.png", (0.0, 1.56, -0.7), (0, 1.55, 0))
     preview(f"{d}/mira-side.png", (0.75, 1.6, -0.15), (0, 1.54, 0))
     preview(f"{d}/mira-back.png", (-1.2, 1.5, 2.2), (0, 1.15, 0))
+    preview(f"{d}/mira-torso.png", (0.0, 1.3, -1.25), (0, 1.25, 0))
+    preview(f"{d}/mira-torso-side.png", (-1.0, 1.35, -0.75), (0, 1.25, 0))
+    preview(f"{d}/mira-torso-back.png", (0.7, 1.4, 1.1), (0, 1.25, 0))
     pose(arm, turns={"sh-l": ((0, 0, 1), 40), "sh-r": ((1, 0, 0), 60)}, scales=hide)
     preview(f"{d}/mira-pose.png", (-1.2, 1.3, -2.6), (0, 1.1, 0))

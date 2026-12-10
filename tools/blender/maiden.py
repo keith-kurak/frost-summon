@@ -5,6 +5,7 @@ import numpy as np
 import bpy
 from lib import *
 from parts import head_pieces, arm_pieces, mitten, skull_z
+from donor import donor_body
 
 args = sys.argv[sys.argv.index("--") + 1:]
 reset()
@@ -204,14 +205,34 @@ for i in range(LOCKS):
     rig.bone(f"lock-{i}-b", A - (0, 0.45, 0), A - (0, 0.95, 0), f"lock-{i}", 0.05)
 
 # ------------------------------------------------------------ body
-body = clay("body", skin, voxel=0.006, smooth=8, faces=7000)
+# The skin is the donor body, moved onto this rig. The feet stay ours.
+def body_shape(co):
+    """Keeps the hips inside the skirt and the chest slight."""
+    x, y, z = co[:, 0], co[:, 1], co[:, 2]
+    k = np.clip((1.2 - y) / 0.12, 0, 1)
+    k = k * k * (3 - 2 * k) * (np.abs(x) < 0.3)  # not the arms, which reach down past the waist
+    front = np.where((z < -0.085) & (y > 1.28) & (y < 1.54), -0.085 + (z + 0.085) * 0.6, z)
+    return np.stack([x * (1 - 0.2 * k), y, front * (1 - 0.3 * k)], axis=1)
+def bone_ends(n):
+    b = rig.get(n)
+    return (b[1], b[2])
+body = donor_body("body",
+    heights={"Hips": (0.92, 1.05), "Spine": (1.05, 1.18), "Spine2": (1.18, 1.35), "Spine3": (1.35, 1.56), "Neck": (1.56, 1.6), "Neck2": (1.6, 1.66), "Head": (1.66, 1.84)},
+    limbs={"upper_arm": {"L": bone_ends("sh-l"), "R": bone_ends("sh-r")}, "forearm": {"L": bone_ends("el-l"), "R": bone_ends("el-r")},
+           "thigh": {"L": bone_ends("leg-l"), "R": bone_ends("leg-r")}, "shin": {"L": bone_ends("knee-l"), "R": bone_ends("knee-r")}},
+    groups={"Hips": "hips", "Spine": "spine", "Spine2": ("spine", "chest", 1.26, 1.34), "Spine3": "chest", "breast": "chest", "shoulder": "chest", "Neck": "neck", "Neck2": "neck", "Head": "head",
+            "upper_arm": "sh-{}", "forearm": "el-{}", "hand": "hand-{}", "thigh": "leg-{}", "shin": "knee-{}", "foot": "knee-{}", "toe": "knee-{}"},
+    wide=1.15, deep=1.0, arm=0.9, leg=0.95, shape=body_shape)
 def body_uv(c, n, p, st):
     if abs(c[0]) < 0.215 and c[1] > 0.84:
         return at.uv("front" if n[2] < 0 else "back", (p[0] - FX0) / (FX1 - FX0), (p[1] - FY0) / (FY1 - FY0))
     return at.uv("skin", 0.5, 0.5)
 uv_by(body, body_uv)
-names = ["hips", "spine", "chest", "neck", "head", "sh-l", "el-l", "sh-r", "el-r", "leg-l", "knee-l", "leg-r", "knee-r"]
-bind(body, names, rig.weights(coords(body), names))
+for sx, side in ((-1, "l"), (1, "r")):
+    foot = clay(f"foot-{side}", [ellipsoid((sx * 0.075, 0.04, -0.075), (0.045, 0.04, 0.125))], voxel=0.006, smooth=4, faces=300, mirror=False)
+    uv_by(foot, lambda c, n, p, st: at.uv("skin", 0.5, 0.5))
+    rigid(foot, f"knee-{side}")
+    parts.append(foot)
 parts.append(body)
 for i, (piece, kind, bone, rect) in enumerate(loose):
     if kind == "skinned":
@@ -290,5 +311,12 @@ if len(args) > 1:
     preview(f"{d}/maiden-hand.png", (-0.95, 1.05, -0.4), (-0.69, 1.01, 0))
     pose(arm, turns={"sh-l": ((0, 0, 1), 45), "sh-r": ((0, 0, 1), -45), "head": ((0, 1, 0), 30)})
     preview(f"{d}/maiden-pose.png", (-1.4, 1.4, -3.0), (0, 1.0, 0))
+    pose(arm, turns={"sh-l": ((0, 0, 1), 30), "sh-r": ((0, 0, 1), -30)}, scales=hide)
+    preview(f"{d}/maiden-dbg.png", (0, 1.1, -4.2), (0, 0.95, 0), lens=80)
+    preview(f"{d}/maiden-torso.png", (0.0, 1.42, -1.25), (0, 1.38, 0))
+    preview(f"{d}/maiden-torso-side.png", (-1.0, 1.45, -0.75), (0, 1.38, 0))
+    preview(f"{d}/maiden-torso-back.png", (0.7, 1.5, 1.1), (0, 1.38, 0))
+    pose(arm, turns={"sh-l": ((0, 0, 1), -70), "sh-r": ((0, 0, 1), 60), "el-r": ((1, 0, 0), 80)}, scales=hide)
+    preview(f"{d}/maiden-up.png", (-0.5, 1.5, -1.9), (0, 1.5, 0))
     pose(arm)
     preview(f"{d}/maiden-shut.png", (-0.25, 1.75, -0.7), (0, 1.74, 0))

@@ -15,6 +15,8 @@ reset()
 # waist is at 0.66 of it, as on a PS3-era heroine.
 HEAD = np.array((0.0, 1.571, 0.0))
 HW, HH, HD = 0.193, 0.228, 0.205
+# The painted nose and mouth were placed for a head 0.25 high; they move with its size.
+FACE = HH / 0.25
 SH = (0.185, 1.365, 0.0)
 UPPER, FORE = 0.28, 0.26
 SPAN = 0.34
@@ -37,8 +39,8 @@ for i, n in enumerate(("skin", "gold", "lid", "ribbon")):
     at.rect(n, 0.75 + 0.125 * (i % 2), 0.125 * (i // 2), 0.875 + 0.125 * (i % 2), 0.125 + 0.125 * (i // 2))
 SKIN = "#eecdb0"
 face = dict(skin=SKIN, shade="#d6ad95", blush="#e89a8c", lip="#cc6f70", lip_dark="#7a3a3c", iris="#5a9a72", iris_dark="#1e3a2c",
-            lash="#2a1a14", brow="#3a2416", lid=None, eye=(0.039, 0.011, 0.0185, 0.009), slant=0.12, brow_y=0.038, nose_y=-0.03,
-            mouth_y=-0.0715, mouth_w=0.027)
+            lash="#2a1a14", brow="#3a2416", lid=None, eye=(0.039, 0.011, 0.0185, 0.009), slant=0.12, brow_y=0.038, nose_y=-0.03 * FACE,
+            mouth_y=-0.0715 * FACE, mouth_w=0.027 * FACE)
 mx, my, mz, mhw, mhh = marks["eye"]
 face.update(eye=(mx - HEAD[0], my - HEAD[1], mhw, mhh), brow_y=my - HEAD[1] + mhh + 0.017,
             upper=[(x - HEAD[0], y - HEAD[1]) for x, y in marks["upper"]], lower=[(x - HEAD[0], y - HEAD[1]) for x, y in marks["lower"]])
@@ -279,6 +281,7 @@ if len(args) > 1:
     preview(f"{d}/mira-front.png", (0, 1.1, -3.6), (0, 0.9, 0))
     preview(f"{d}/mira-face.png", (0.0, 1.56, -0.42), (0, 1.55, 0))
     preview(f"{d}/mira-side.png", (0.75, 1.6, -0.15), (0, 1.54, 0))
+    preview(f"{d}/mira-three-quarter.png", (-0.3, 1.6, -0.5), (0, 1.56, 0))
     preview(f"{d}/mira-back.png", (-1.2, 1.5, 2.2), (0, 1.15, 0))
     preview(f"{d}/mira-torso.png", (0.0, 1.3, -1.25), (0, 1.25, 0))
     preview(f"{d}/mira-torso-side.png", (-1.0, 1.35, -0.75), (0, 1.25, 0))

@@ -318,6 +318,16 @@ struct Look {
     mirror: Mirror,
     /// The light behind the figure in the haze, in the world.
     haze_light: Vec3,
+    /// How fast the spirit turns (degrees a second) and falls (metres a second),
+    /// and where her arms were a moment ago. `look` fills these in.
+    spin: f32,
+    fall: f32,
+    /// How much she hangs in the air, 0 to 1: one knee drawn up, the arms a
+    /// little out and back, the chest lifted.
+    float: f32,
+    was_shoulder_l: Quat,
+    was_shoulder_r: Quat,
+    was_elbow_l: f32,
     damage: bool,
     /// The beast's death, 0 to 1: it rolls over, then it goes.
     beast_dead: f32,
@@ -383,6 +393,12 @@ impl Look {
             snap_ring: None,
             mirror: Mirror::default(),
             haze_light: SPOT,
+            spin: 0.0,
+            fall: 0.0,
+            float: 0.0,
+            was_shoulder_l: rz(-10.0),
+            was_shoulder_r: rz(10.0),
+            was_elbow_l: 12.0,
             damage: false,
             beast_dead: 0.0,
             party: !spirit,
@@ -483,8 +499,21 @@ fn summon(t: f32, time: f32) -> Look {
     // Her arm stays in the cloak until it leaves her, then throws it off, elbow bent.
     l.elbow_l = mix(if t < 23.2 { 4.0 } else { l.elbow_l }, 40.0, toss);
     l.shoulder_l = rz(if t < 23.2 { -4.0 } else { -10.0 }).slerp(rz(-115.0) * rx(30.0) * ry(90.0), toss);
+    // In the air she hangs with her arms out behind her and her head bowed;
+    // near the ice she looks up and her arms come in.
+    l.float = if t < 16.0 { 1.0 - k(t, 15.2, 16.0) * 0.6 } else { 1.0 - k(t, 16.0, 16.9) }.clamp(0.0, 1.0) * if t < 17.0 { 1.0 } else { 0.0 };
+    let hang = l.float * (0.85 + 0.15 * math::sin(time * 1.1));
+    l.shoulder_l = l.shoulder_l.slerp(rz(-34.0) * rx(-20.0), hang);
+    l.shoulder_r = l.shoulder_r.slerp(rz(27.0) * rx(-13.0), hang);
+    l.elbow_l = mix(l.elbow_l, 24.0, hang);
+    l.elbow_r = mix(l.elbow_r, 17.0, hang);
+    l.head_tilt = -16.0 * hang + 22.0 * k(t, 14.6, 15.8) * (1.0 - k(t, 16.0, 17.0));
     // The cloak floats down, settles over her arm, and is gone when the battle
     // comes back.
+    // Her eyes follow the cloak up and away, then come back.
+    let watch = k(t, 23.3, 24.2) * (1.0 - k(t, 26.2, 27.4));
+    l.head_tilt += 17.0 * watch;
+    l.head_yaw = mix(l.head_yaw, -28.0, watch);
     if (23.2..28.5).contains(&t) {
         l.cloak = Some(cloak_path(t));
         l.cloak_land = k(t, 26.4, 27.7);
@@ -620,13 +649,16 @@ fn overdrive(t: f32, time: f32) -> Look {
     let reach = k(t, 19.0, 19.7) * (1.0 - k(t, 22.0, 23.0));
     l.shoulder_l = rz(-10.0)
         .slerp(rz(22.0) * rx(48.0), lips)
-        .slerp(rz(-100.0), wide)
+        .slerp(rz(-106.0) * rx(-17.0), wide)
         .slerp(rz(40.0) * rx(50.0), cross)
         .slerp(rx(176.0), over)
         .slerp(rz(15.0) * rx(80.0), hold)
         .slerp(rx(118.0), thrust)
         .slerp(rx(74.0), reach);
     l.elbow_l = mix(12.0, 150.0, lips);
+    // With her arms wide the elbows stay soft, the left hand bends back at the
+    // wrist and her chin comes up; the two arms are not a mirror of each other.
+    l.elbow_l = mix(l.elbow_l, 19.0, wide);
     l.elbow_l = mix(l.elbow_l, 95.0, cross);
     l.elbow_l = mix(l.elbow_l, 70.0, hold);
     l.elbow_l = mix(l.elbow_l, 4.0, over.max(thrust));
@@ -635,17 +667,18 @@ fn overdrive(t: f32, time: f32) -> Look {
     const SNAP: f32 = 20.3;
     let flick = k(t, SNAP, SNAP + 0.14);
     l.elbow_l = mix(l.elbow_l, mix(38.0, 24.0, flick), reach);
-    l.wrist_l = Quat::IDENTITY.slerp(ry(-30.0) * rx(mix(42.0, -22.0, flick)), reach);
+    l.wrist_l = Quat::IDENTITY.slerp(rx(-24.0) * rz(8.0), wide).slerp(ry(-30.0) * rx(mix(42.0, -22.0, flick)), reach);
     l.shoulder_r = rz(10.0)
-        .slerp(rz(100.0), wide)
+        .slerp(rz(95.0) * rx(-9.0), wide)
         .slerp(rz(-40.0) * rx(50.0), cross)
         .slerp(rz(150.0) * ry(-90.0), over)
         .slerp(rz(35.0) * rx(-20.0), hold)
         .slerp(rz(30.0) * rx(-55.0), thrust);
     // Both arms go up, the right one bent so the hands meet over her head; then
     // she bends forward into the throw.
-    l.elbow_r = mix(mix(10.0, 85.0, over), 25.0, thrust);
-    l.bow = 30.0 * thrust;
+    l.elbow_r = mix(mix(mix(10.0, 27.0, wide), 85.0, over), 25.0, thrust);
+    // She leans back before the throw, goes past the bow, and comes back to it.
+    l.bow = 30.0 * thrust - 13.0 * k(t, 12.2, 12.7) * (1.0 - k(t, 12.7, 12.82)) + 9.0 * past(t, 12.85) * (1.0 - k(t, 16.5, 17.5));
     l.hand = HAND_OPEN
         .to(HAND_BREATH, lips)
         .to(HAND_PINCH, k(t, 19.3, 19.8) * (1.0 - k(t, 22.0, 23.0)))
@@ -659,9 +692,14 @@ fn overdrive(t: f32, time: f32) -> Look {
     l.eyes_open = !(1.0..3.2).contains(&t) && !(17.0..18.2).contains(&t);
     l.head_tilt = 24.0 * k(t, 0.9, 1.7) * (1.0 - k(t, 2.9, 3.3));
     l.touch = lips;
-    l.head_tilt += 20.0 * over + 12.0 * thrust;
+    l.head_tilt += 20.0 * over + 12.0 * thrust + 9.0 * wide;
     l.crest = mix(0.3, 1.0, k(t, 3.3, 4.0)) * mix(1.0, 0.45, k(t, 16.5, 17.5));
-    l.spirit_yaw = 90.0 + 360.0 * k(t, 4.8, 6.4) + 360.0 * k(t, 6.8, 9.2);
+    // Before each spin she winds up the other way, and she comes out of it a
+    // little past the front before she settles.
+    l.spirit_yaw = 90.0 + 360.0 * k(t, 4.8, 6.4) + 360.0 * k(t, 6.8, 9.2)
+        - 16.0 * k(t, 4.3, 4.8) * (1.0 - k(t, 4.8, 5.1))
+        + 14.0 * past(t, 6.35)
+        + 12.0 * past(t, 9.15);
     // Each spin throws the skirt out; it falls back as the spin slows.
     let (a, b) = (seg(t, 4.8, 6.6), seg(t, 6.8, 9.5));
     l.skirt = (0.9 * 4.0 * a * (1.0 - a)).max(0.7 * 4.0 * b * (1.0 - b));
@@ -855,6 +893,20 @@ fn victory(t: f32, time: f32) -> Look {
 
 /// The look for this scene and moment.
 fn look(scene: u32, t: f32, time: f32) -> Look {
+    let mut l = staged(scene, t, time);
+    // What she did a moment ago: her hair, her skirt and her hands come after her.
+    const AGO: f32 = 0.14;
+    if t > AGO {
+        let was = staged(scene, t - AGO, time - AGO);
+        l.spin = (l.spirit_yaw - was.spirit_yaw) / AGO;
+        l.fall = (was.spirit_at.y - l.spirit_at.y) / AGO;
+        l.was_shoulder_l = was.shoulder_l;
+        l.was_shoulder_r = was.shoulder_r;
+        l.was_elbow_l = was.elbow_l;
+    }
+    l
+}
+fn staged(scene: u32, t: f32, time: f32) -> Look {
     match scene {
         SUMMON => summon(t, time),
         OVERDRIVE => overdrive(t, time),
@@ -868,6 +920,24 @@ fn look(scene: u32, t: f32, time: f32) -> Look {
 /// staff she holds it, from its middle.
 const ARM: (f32, f32) = (0.28, 0.33);
 const GRIP: f32 = -0.12;
+/// A swing past the mark that dies away: 0 before `at`, then a fading wave.
+fn past(t: f32, at: f32) -> f32 {
+    let age = t - at;
+    if age < 0.0 { 0.0 } else { math::sin(age * 7.0) * math::exp(-age * 4.0) }
+}
+
+/// How far her eyes are shut by a blink at `time`, 0 to 1: one every few
+/// seconds, now and then two together.
+fn blink(time: f32) -> f32 {
+    let one = |at: f32| {
+        let x = (at / 0.16).clamp(0.0, 1.0);
+        if at < 0.0 { 0.0 } else { math::sin(x * PI) }
+    };
+    let a = time % 3.7;
+    let b = (time + 1.3) % 9.1;
+    one(a).max(one(b)).max(one(b - 0.3) * if b > 0.3 { 1.0 } else { 0.0 })
+}
+
 /// The models' arms rest raised by 45 degrees; the code poses them as hanging.
 /// Poses a skirt's eight strips: a slow sway, `flare` (0 to 1) outward, and `hang`
 /// to keep it falling straight when the figure leans.
@@ -1110,17 +1180,48 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
     let mut tips = SPOT + v(-0.9, 1.7, 0.3);
     if let Some(r) = rig::Rig::of(s.w, "maiden.model", &ARMS_DOWN) {
         let mut p = r.posing();
-        p.turn("neck", ry(l.head_yaw * 0.3) * rx(l.head_tilt * 0.4));
-        p.turn("head", ry(l.head_yaw * 0.7) * rx(l.head_tilt * 0.6));
+        // She is alive: she breathes, her weight rests on one leg and shifts,
+        // her head is never quite still, and she blinks.
+        let breath = math::sin(time * 1.5);
+        let shift = math::sin(time * 0.37) + 0.4 * math::sin(time * 0.83 + 1.0);
+        let drift = v(math::sin(time * 0.61 + 2.0), math::sin(time * 0.47), math::sin(time * 0.53 + 4.0));
+        p.turn("hips", rz(2.6 * shift) * ry(2.0 * drift.x));
+        p.turn("leg-l", rz(-2.6 * shift) * rx(-5.0 * (0.5 - 0.5 * shift).max(0.0)));
+        p.turn("knee-l", rx(9.0 * (0.5 - 0.5 * shift).max(0.0)));
+        p.turn("leg-r", rz(-2.6 * shift) * rx(-5.0 * (0.5 + 0.5 * shift).max(0.0)));
+        p.turn("knee-r", rx(9.0 * (0.5 + 0.5 * shift).max(0.0)));
+        if l.float > 0.0 {
+            // In the air no leg bears her weight: one knee is drawn up before the other.
+            let f = l.float;
+            p.turn("hips", rz(1.5 * shift) * rx(-6.0 * f));
+            p.turn("leg-l", rx(-(22.0 + 3.0 * breath) * f) * rz(-3.0 * f));
+            p.turn("knee-l", rx((40.0 + 4.0 * breath) * f));
+            p.turn("leg-r", rx(5.0 * f));
+            p.turn("knee-r", rx(12.0 * f));
+        }
+        let spine = rz(-1.8 * shift) * ry(-1.4 * drift.x) * rx(-0.8 * breath + 5.0 * l.float);
+        let chest = rz(-1.4 * shift) * rx(-1.6 * breath + 1.0 * drift.y);
+        p.turn("neck", ry(l.head_yaw * 0.3 + 1.5 * drift.z) * rx(l.head_tilt * 0.4 + 0.8 * breath) * rz(0.9 * shift));
+        p.turn("head", ry(l.head_yaw * 0.7 + 2.5 * drift.z) * rx(l.head_tilt * 0.6 + 2.0 * drift.y) * rz(1.2 * shift + 1.5 * drift.x));
+        let shut = if l.eyes_open { blink(time) } else { 1.0 };
         for lid in ["lid-l", "lid-r"] {
-            p.scale(lid, Vec3::splat(if l.eyes_open { 0.02 } else { 1.0 }));
+            p.scale(lid, Vec3::splat(mix(0.02, 1.0, shut)));
         }
         // The locks hang at rest; `crest_pose` turns them from standing up.
         for i in 0..CREST {
             let (_, turn) = crest_pose(i, l.crest, time);
-            p.turn(&format!("lock-{i}"), turn * rx(180.0));
+            // A spin throws the locks out and they trail behind it; a fall lifts them.
+            let side = i as f32 - (CREST as f32 - 1.0) / 2.0;
+            let thrown = (l.spin.abs() / 360.0).min(1.2);
+            let trail = (l.spin / 360.0).clamp(-1.2, 1.2);
+            let risen = (l.fall / 6.0).clamp(0.0, 1.0);
+            let carried = rz(-22.0 * trail - side * 3.0 * thrown) * rx(-26.0 * thrown - 42.0 * risen);
+            p.turn(&format!("lock-{i}"), carried * turn * rx(180.0));
             let lift = 180.0 - mix(168.0, 128.0, l.crest);
-            p.turn(&format!("lock-{i}-b"), rx(lift * 0.6 + math::sin(time * 2.0 + i as f32 - 0.9) * 3.0));
+            p.turn(
+                &format!("lock-{i}-b"),
+                rz(-16.0 * trail) * rx(lift * 0.6 - 14.0 * thrown - 20.0 * risen + math::sin(time * 2.0 + i as f32 - 0.9) * 3.0),
+            );
         }
         let (mut shoulder, mut elbow, mut wrist) = (l.shoulder_l, rx(l.elbow_l), l.wrist_l);
         if l.touch > 0.0 {
@@ -1138,7 +1239,17 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
             elbow = elbow.slerp(b, l.touch);
             wrist = wrist.slerp(bent, l.touch);
         }
-        p.turn("sh-l", shoulder);
+        // The forearm and the hand come after the upper arm: they keep a part of
+        // where the arm was a moment ago. Not while she touches her face or holds
+        // the pinch, where the hand must be exact.
+        let loose = (1.0 - l.touch) * (1.0 - ((l.hand.middle - HAND_OPEN.middle).abs() / 25.0).min(1.0));
+        let behind_l = (shoulder.inverse() * l.was_shoulder_l).normalize();
+        let behind_r = (l.shoulder_r.inverse() * l.was_shoulder_r).normalize();
+        let elbow = elbow * Quat::IDENTITY.slerp(behind_l, 0.55 * loose) * rx((l.was_elbow_l - l.elbow_l) * 0.25 * loose);
+        let wrist = wrist * Quat::IDENTITY.slerp(behind_l, 0.5 * loose);
+        // A spin carries both arms a little out from the body.
+        let out = (l.spin.abs() / 360.0).min(1.0) * 9.0;
+        p.turn("sh-l", rz(-out) * shoulder);
         p.turn("el-l", elbow);
         p.turn("hand-l", wrist);
         p.scale("hand-l", Vec3::splat(HAND_SIZE));
@@ -1150,11 +1261,22 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         }
         p.turn("thumb", Quat::from_rotation_arc(-Vec3::Y, l.hand.thumb.normalize()));
         p.turn("thumb-2", rx(12.0));
-        p.turn("sh-r", l.shoulder_r);
-        p.turn("el-r", rx(l.elbow_r));
-        skirt_pose(&mut p, time, l.skirt, rx(l.spirit_lean * 0.8));
-        p.turn("spine", rx(-l.bow * 0.55));
-        p.turn("chest", rx(-l.bow * 0.45));
+        p.turn("sh-r", rz(out) * l.shoulder_r);
+        p.turn("el-r", rx(l.elbow_r) * Quat::IDENTITY.slerp(behind_r, 0.55));
+        // The skirt flares with any spin or fall, on top of what the show asks.
+        let flare = (l.skirt + 0.35 * (l.spin.abs() / 360.0).min(1.0) + 0.3 * (l.fall / 6.0).clamp(0.0, 1.0)).min(1.0);
+        skirt_pose(&mut p, time, flare, rx(l.spirit_lean * 0.8));
+        // The body goes with the arms: it arches as they rise, turns a shoulder
+        // toward a reach, and leans away from an arm held out to one side.
+        let (arm_l, arm_r) = (shoulder * -Vec3::Y, l.shoulder_r * -Vec3::Y);
+        let rise = ((arm_l.y + 1.0) + (arm_r.y + 1.0)) / 4.0;
+        let twist = -(arm_r.z - arm_l.z) * 13.0;
+        let lean = (arm_l.x + arm_r.x) * 6.0;
+        let with_arms = |part: f32| ry(twist * part) * rz(lean * part) * rx(11.0 * rise * part);
+        p.turn("spine", rx(-l.bow * 0.55) * with_arms(0.4) * spine);
+        p.turn("chest", rx(-l.bow * 0.45) * with_arms(0.6) * chest);
+        // The right hand is never flat: the wrist is a little bent and turned in.
+        p.turn("hand-r", rx(10.0 + 3.0 * breath) * rz(-6.0) * ry(8.0) * Quat::IDENTITY.slerp(behind_r, 0.5));
         let root = ry(l.spirit_yaw) * rx(-l.spirit_lean);
         tips = l.spirit_at + root * (p.place("f-middle") * SPIRIT_SIZE);
         p.write(s.w, "spirit", cut);

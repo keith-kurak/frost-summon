@@ -4,7 +4,7 @@
 // `params` is (amount, frost, spread, flash); `size` is the frame in pixels.
 //
 // The haze comes first: a bright mist with rays of light, in which whatever
-// stands near the figure's depth shows as a blue silhouette with lit edges.
+// stands near the figure's depth shows as a blue silhouette.
 // `haze` is (amount, the light's place in screen heights from the middle (x, y),
 // the figure's depth in metres); `size.z` is the time in seconds.
 struct Mirror {
@@ -79,19 +79,9 @@ fn hazed(color: vec3<f32>, p: vec2<f32>) -> vec3<f32> {
     var body = mix(vec3(0.012, 0.016, 0.11), vec3(0.1, 0.13, 0.5), smoothstep(0.02, 0.7, lum));
     body = mix(body, vec3(1.3, 1.3, 1.5), smoothstep(0.75, 1.3, lum) * 0.7);
 
-    // The light wraps round the figure's edges: the more mist near this pixel,
-    // the more of the light it takes.
-    let here = figure(p);
-    let reach = size.y * 0.012;
-    var open = 0.0;
-    for (var i = 0; i < 8; i++) {
-        let a = f32(i) * 0.7853982;
-        let way = vec2(cos(a), sin(a));
-        open += 1.0 - figure(p + way * reach);
-        open += 1.0 - figure(p + way * reach * 2.6);
-    }
-    open /= 16.0;
-    body += vec3(0.8, 0.85, 1.2) * pow(open, 1.6) * (0.35 + 1.3 * glow);
+    // The figure's edge is soft, with no outline: the mask is the mean of this
+    // pixel and its four neighbours.
+    let here = (figure(p) + figure(p + vec2(1.5, 0.0)) + figure(p - vec2(1.5, 0.0)) + figure(p + vec2(0.0, 1.5)) + figure(p - vec2(0.0, 1.5))) / 5.0;
     // Mist and streaks drift in front of it too.
     body = mix(body, mist, 0.06 + 0.55 * streak + 0.12 * clouds * glow);
     return mix(mist, body, here);

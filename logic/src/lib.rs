@@ -322,9 +322,13 @@ struct Look {
     /// and where her arms were a moment ago. `look` fills these in.
     spin: f32,
     fall: f32,
-    /// How much she hangs in the air, 0 to 1: one knee drawn up, the arms a
-    /// little out and back, the chest lifted.
-    float: f32,
+    /// How far her lids are down when her eyes are open, 0 to 1, and whether she blinks.
+    shut: f32,
+    blinks: bool,
+    /// Degrees her chest is turned (her left shoulder forward), and how far she
+    /// sinks at the knees, 0 to 1.
+    twist: f32,
+    dip: f32,
     was_shoulder_l: Quat,
     was_shoulder_r: Quat,
     was_elbow_l: f32,
@@ -395,7 +399,10 @@ impl Look {
             haze_light: SPOT,
             spin: 0.0,
             fall: 0.0,
-            float: 0.0,
+            shut: 0.0,
+            blinks: true,
+            twist: 0.0,
+            dip: 0.0,
             was_shoulder_l: rz(-10.0),
             was_shoulder_r: rz(10.0),
             was_elbow_l: 12.0,
@@ -491,22 +498,18 @@ fn summon(t: f32, time: f32) -> Look {
     l.spirit_lean = 12.0 * (1.0 - k(t, 15.6, 16.6));
     // The skirt billows on the way down and settles when she lands.
     l.skirt = 0.55 * (1.0 - k(t, 15.8, 17.2));
-    // In the mist she is bare of it, so the light shows her whole figure.
-    l.worn_cloak = (16.0..23.2).contains(&t);
+    l.worn_cloak = t < 23.2;
+    // In the mirror her eyes open once, slowly, and she does not blink.
     l.eyes_open = t >= 20.2;
+    l.shut = 1.0 - k(t, 20.2, 21.1);
+    l.blinks = t >= 23.0;
     l.crest = mix(0.15, 0.6, k(t, 22.0, 22.6));
     let toss = k(t, 23.2, 23.6) * (1.0 - k(t, 24.0, 25.0));
     // Her arm stays in the cloak until it leaves her, then throws it off, elbow bent.
     l.elbow_l = mix(if t < 23.2 { 4.0 } else { l.elbow_l }, 40.0, toss);
     l.shoulder_l = rz(if t < 23.2 { -4.0 } else { -10.0 }).slerp(rz(-115.0) * rx(30.0) * ry(90.0), toss);
-    // In the air she hangs with her arms out behind her and her head bowed;
-    // near the ice she looks up and her arms come in.
-    l.float = if t < 16.0 { 1.0 - k(t, 15.2, 16.0) * 0.6 } else { 1.0 - k(t, 16.0, 16.9) }.clamp(0.0, 1.0) * if t < 17.0 { 1.0 } else { 0.0 };
-    let hang = l.float * (0.85 + 0.15 * math::sin(time * 1.1));
-    l.shoulder_l = l.shoulder_l.slerp(rz(-34.0) * rx(-20.0), hang);
-    l.shoulder_r = l.shoulder_r.slerp(rz(27.0) * rx(-13.0), hang);
-    l.elbow_l = mix(l.elbow_l, 24.0, hang);
-    l.elbow_r = mix(l.elbow_r, 17.0, hang);
+    // In the air her head is bowed; near the ice she looks up. Her arms stay in the cloak.
+    let hang = 1.0 - k(t, 15.2, 16.6);
     l.head_tilt = -16.0 * hang + 22.0 * k(t, 14.6, 15.8) * (1.0 - k(t, 16.0, 17.0));
     // The cloak floats down, settles over her arm, and is gone when the battle
     // comes back.
@@ -639,46 +642,79 @@ fn overdrive(t: f32, time: f32) -> Look {
     let target = BEAST + v(0.0, 1.5, 0.0);
     l.dark = k(t, 0.0, 1.0) * (1.0 - k(t, 26.0, 27.3));
 
-    // Her left arm, the one towards the camera, does the work.
+    // Her left arm, the one towards the camera, leads; the right one answers it.
+    // Each line is one pose, and how much of it she is in.
     let lips = k(t, 1.2, 2.1) * (1.0 - k(t, 2.9, 3.3));
-    let wide = k(t, 3.3, 4.0) * (1.0 - k(t, 6.4, 7.2));
+    // The hand leaves her lips and follows the breath out, palm up.
+    let sweep = k(t, 2.85, 3.35) * (1.0 - k(t, 3.4, 4.1));
+    let wide = k(t, 3.5, 4.3) * (1.0 - k(t, 6.4, 7.2));
+    // In the middle of the first spin the arms come in to her chest, and open again.
+    let fold = k(t, 4.9, 5.4) * (1.0 - k(t, 5.8, 6.4));
     let cross = k(t, 6.6, 7.6) * (1.0 - k(t, 9.4, 9.9));
-    let over = k(t, 9.5, 10.2) * (1.0 - k(t, 11.4, 12.3));
-    let hold = k(t, 11.4, 12.3) * (1.0 - k(t, 12.7, 12.85));
-    let thrust = k(t, 12.7, 12.85) * (1.0 - k(t, 16.5, 17.5));
+    // Through the second spin the crossed arms open low, palms out.
+    let unfold = k(t, 7.8, 9.1) * (1.0 - k(t, 9.4, 9.9));
+    let over = k(t, 9.5, 10.3) * (1.0 - k(t, 11.4, 12.2));
+    // The light comes down between her hands and she holds it.
+    let hold = k(t, 11.4, 12.2) * (1.0 - k(t, 12.3, 12.62));
+    // She draws it back, throws it, and lets the arm come down after it.
+    let wind = k(t, 12.25, 12.62) * (1.0 - k(t, 12.68, 12.84));
+    let thrust = k(t, 12.68, 12.86) * (1.0 - k(t, 16.5, 17.5));
+    let follow = k(t, 13.5, 15.2) * (1.0 - k(t, 16.5, 17.5));
     let reach = k(t, 19.0, 19.7) * (1.0 - k(t, 22.0, 23.0));
     l.shoulder_l = rz(-10.0)
         .slerp(rz(22.0) * rx(48.0), lips)
-        .slerp(rz(-106.0) * rx(-17.0), wide)
+        .slerp(rz(-52.0) * rx(58.0), sweep)
+        .slerp(rz(-112.0) * rx(-17.0), wide)
+        .slerp(rz(-26.0) * rx(40.0), fold)
         .slerp(rz(40.0) * rx(50.0), cross)
+        .slerp(rz(-60.0) * rx(20.0), unfold)
         .slerp(rx(176.0), over)
         .slerp(rz(15.0) * rx(80.0), hold)
+        .slerp(rz(-42.0) * rx(30.0), wind)
         .slerp(rx(118.0), thrust)
+        .slerp(rz(-9.0) * rx(92.0), follow)
         .slerp(rx(74.0), reach);
-    l.elbow_l = mix(12.0, 150.0, lips);
-    // With her arms wide the elbows stay soft, the left hand bends back at the
-    // wrist and her chin comes up; the two arms are not a mirror of each other.
-    l.elbow_l = mix(l.elbow_l, 19.0, wide);
-    l.elbow_l = mix(l.elbow_l, 95.0, cross);
-    l.elbow_l = mix(l.elbow_l, 70.0, hold);
-    l.elbow_l = mix(l.elbow_l, 4.0, over.max(thrust));
+    l.elbow_l = [(150.0, lips), (34.0, sweep), (20.0, wide), (108.0, fold), (95.0, cross), (40.0, unfold), (9.0, over), (70.0, hold), (118.0, wind), (4.0, thrust), (16.0, follow)]
+        .into_iter()
+        .fold(12.0, |at, (to, part)| mix(at, to, part));
     // The snap: the hand is held up, pinched; then the wrist drops and the arm
     // with it, as the middle finger strikes the palm.
     const SNAP: f32 = 20.3;
     let flick = k(t, SNAP, SNAP + 0.14);
     l.elbow_l = mix(l.elbow_l, mix(38.0, 24.0, flick), reach);
-    l.wrist_l = Quat::IDENTITY.slerp(rx(-24.0) * rz(8.0), wide).slerp(ry(-30.0) * rx(mix(42.0, -22.0, flick)), reach);
+    l.wrist_l = Quat::IDENTITY
+        .slerp(rx(-30.0), sweep)
+        .slerp(rx(-24.0) * rz(8.0), wide)
+        .slerp(rx(-28.0), unfold)
+        .slerp(rx(-34.0), hold)
+        .slerp(rx(-38.0), thrust * (1.0 - follow))
+        .slerp(rx(22.0), follow)
+        .slerp(ry(-30.0) * rx(mix(42.0, -22.0, flick)), reach);
     l.shoulder_r = rz(10.0)
-        .slerp(rz(95.0) * rx(-9.0), wide)
+        .slerp(rz(-16.0) * rx(30.0), lips)
+        .slerp(rz(84.0) * rx(-9.0), wide)
+        .slerp(rz(26.0) * rx(40.0), fold)
         .slerp(rz(-40.0) * rx(50.0), cross)
+        .slerp(rz(56.0) * rx(15.0), unfold)
         .slerp(rz(150.0) * ry(-90.0), over)
-        .slerp(rz(35.0) * rx(-20.0), hold)
-        .slerp(rz(30.0) * rx(-55.0), thrust);
-    // Both arms go up, the right one bent so the hands meet over her head; then
-    // she bends forward into the throw.
-    l.elbow_r = mix(mix(mix(10.0, 27.0, wide), 85.0, over), 25.0, thrust);
-    // She leans back before the throw, goes past the bow, and comes back to it.
-    l.bow = 30.0 * thrust - 13.0 * k(t, 12.2, 12.7) * (1.0 - k(t, 12.7, 12.82)) + 9.0 * past(t, 12.85) * (1.0 - k(t, 16.5, 17.5));
+        .slerp(rz(22.0) * rx(46.0), hold)
+        .slerp(rz(10.0) * rx(72.0), wind)
+        .slerp(rz(30.0) * rx(-55.0), thrust)
+        .slerp(rz(22.0) * rx(-18.0), follow)
+        .slerp(rz(17.0) * rx(-12.0), reach);
+    l.elbow_r = [(82.0, lips), (30.0, wide), (108.0, fold), (100.0, cross), (36.0, unfold), (85.0, over), (78.0, hold), (26.0, wind), (25.0, thrust), (18.0, follow), (36.0, reach)]
+        .into_iter()
+        .fold(10.0, |at, (to, part)| mix(at, to, part));
+    // Her whole body is in it: she sinks before a spin and the throw, turns her
+    // shoulder back for the throw and through with it, and bows after it.
+    l.twist = -24.0 * wind + 20.0 * thrust * (1.0 - 0.6 * follow) + 10.0 * sweep - 8.0 * lips + 7.0 * reach;
+    l.dip = (k(t, 4.3, 4.8) * (1.0 - k(t, 4.8, 5.3)))
+        .max(0.6 * k(t, 6.5, 6.8) * (1.0 - k(t, 6.8, 7.3)))
+        .max(wind)
+        .max(0.55 * thrust * (1.0 - follow))
+        .max(0.5 * past(t, 6.35).abs())
+        .max(0.5 * past(t, 9.15).abs());
+    l.bow = 30.0 * thrust * (1.0 - 0.35 * follow) - 13.0 * wind + 9.0 * past(t, 12.85) * (1.0 - k(t, 16.5, 17.5)) - 6.0 * lips + 5.0 * hold;
     l.hand = HAND_OPEN
         .to(HAND_BREATH, lips)
         .to(HAND_PINCH, k(t, 19.3, 19.8) * (1.0 - k(t, 22.0, 23.0)))
@@ -692,7 +728,9 @@ fn overdrive(t: f32, time: f32) -> Look {
     l.eyes_open = !(1.0..3.2).contains(&t) && !(17.0..18.2).contains(&t);
     l.head_tilt = 24.0 * k(t, 0.9, 1.7) * (1.0 - k(t, 2.9, 3.3));
     l.touch = lips;
-    l.head_tilt += 20.0 * over + 12.0 * thrust + 9.0 * wide;
+    // She looks up at her hands, down at the light she holds, and after the throw.
+    l.head_tilt += 20.0 * over + 12.0 * thrust + 9.0 * wide - 15.0 * hold - 6.0 * sweep;
+    l.head_yaw += 14.0 * sweep - 18.0 * wind + 10.0 * reach;
     l.crest = mix(0.3, 1.0, k(t, 3.3, 4.0)) * mix(1.0, 0.45, k(t, 16.5, 17.5));
     // Before each spin she winds up the other way, and she comes out of it a
     // little past the front before she settles.
@@ -926,16 +964,10 @@ fn past(t: f32, at: f32) -> f32 {
     if age < 0.0 { 0.0 } else { math::sin(age * 7.0) * math::exp(-age * 4.0) }
 }
 
-/// How far her eyes are shut by a blink at `time`, 0 to 1: one every few
-/// seconds, now and then two together.
+/// How far her eyes are shut by a blink at `time`, 0 to 1: one every few seconds.
 fn blink(time: f32) -> f32 {
-    let one = |at: f32| {
-        let x = (at / 0.16).clamp(0.0, 1.0);
-        if at < 0.0 { 0.0 } else { math::sin(x * PI) }
-    };
-    let a = time % 3.7;
-    let b = (time + 1.3) % 9.1;
-    one(a).max(one(b)).max(one(b - 0.3) * if b > 0.3 { 1.0 } else { 0.0 })
+    let one = |at: f32| if (0.0..0.24).contains(&at) { math::sin(at / 0.24 * PI) } else { 0.0 };
+    one(time % 4.7).max(one((time + 2.1) % 11.3))
 }
 
 /// The models' arms rest raised by 45 degrees; the code poses them as hanging.
@@ -1171,9 +1203,11 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
 
     // The spirit.
     s.show("spirit", l.spirit);
+    // When she sinks at the knees her whole body comes down a little.
+    let sunk = v(0.0, -0.07 * l.dip * SPIRIT_SIZE, 0.0);
     s.pose(
         "spirit",
-        l.spirit_at,
+        l.spirit_at + sunk,
         ry(l.spirit_yaw) * rx(-l.spirit_lean),
         Vec3::splat(SPIRIT_SIZE),
     );
@@ -1185,25 +1219,22 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         let breath = math::sin(time * 1.5);
         let shift = math::sin(time * 0.37) + 0.4 * math::sin(time * 0.83 + 1.0);
         let drift = v(math::sin(time * 0.61 + 2.0), math::sin(time * 0.47), math::sin(time * 0.53 + 4.0));
-        p.turn("hips", rz(2.6 * shift) * ry(2.0 * drift.x));
+        p.turn("hips", rz(2.6 * shift) * ry(2.0 * drift.x + 0.25 * l.twist));
         p.turn("leg-l", rz(-2.6 * shift) * rx(-5.0 * (0.5 - 0.5 * shift).max(0.0)));
         p.turn("knee-l", rx(9.0 * (0.5 - 0.5 * shift).max(0.0)));
         p.turn("leg-r", rz(-2.6 * shift) * rx(-5.0 * (0.5 + 0.5 * shift).max(0.0)));
         p.turn("knee-r", rx(9.0 * (0.5 + 0.5 * shift).max(0.0)));
-        if l.float > 0.0 {
-            // In the air no leg bears her weight: one knee is drawn up before the other.
-            let f = l.float;
-            p.turn("hips", rz(1.5 * shift) * rx(-6.0 * f));
-            p.turn("leg-l", rx(-(22.0 + 3.0 * breath) * f) * rz(-3.0 * f));
-            p.turn("knee-l", rx((40.0 + 4.0 * breath) * f));
-            p.turn("leg-r", rx(5.0 * f));
-            p.turn("knee-r", rx(12.0 * f));
+        if l.dip > 0.0 {
+            for side in ["l", "r"] {
+                p.turn(&format!("leg-{side}"), rx(-20.0 * l.dip));
+                p.turn(&format!("knee-{side}"), rx(40.0 * l.dip));
+            }
         }
-        let spine = rz(-1.8 * shift) * ry(-1.4 * drift.x) * rx(-0.8 * breath + 5.0 * l.float);
+        let spine = rz(-1.8 * shift) * ry(-1.4 * drift.x) * rx(-0.8 * breath);
         let chest = rz(-1.4 * shift) * rx(-1.6 * breath + 1.0 * drift.y);
         p.turn("neck", ry(l.head_yaw * 0.3 + 1.5 * drift.z) * rx(l.head_tilt * 0.4 + 0.8 * breath) * rz(0.9 * shift));
         p.turn("head", ry(l.head_yaw * 0.7 + 2.5 * drift.z) * rx(l.head_tilt * 0.6 + 2.0 * drift.y) * rz(1.2 * shift + 1.5 * drift.x));
-        let shut = if l.eyes_open { blink(time) } else { 1.0 };
+        let shut = if l.eyes_open { l.shut.max(if l.blinks { blink(time) } else { 0.0 }) } else { 1.0 };
         for lid in ["lid-l", "lid-r"] {
             p.scale(lid, Vec3::splat(mix(0.02, 1.0, shut)));
         }
@@ -1272,6 +1303,7 @@ fn apply(w: &mut World, l: &Look, cut: bool) {
         let rise = ((arm_l.y + 1.0) + (arm_r.y + 1.0)) / 4.0;
         let twist = -(arm_r.z - arm_l.z) * 13.0;
         let lean = (arm_l.x + arm_r.x) * 6.0;
+        let twist = twist - l.twist;
         let with_arms = |part: f32| ry(twist * part) * rz(lean * part) * rx(11.0 * rise * part);
         p.turn("spine", rx(-l.bow * 0.55) * with_arms(0.4) * spine);
         p.turn("chest", rx(-l.bow * 0.45) * with_arms(0.6) * chest);
